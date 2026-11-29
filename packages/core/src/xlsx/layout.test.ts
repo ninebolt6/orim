@@ -218,7 +218,7 @@ describe("XLSX layout", () => {
             cells: [{ column: 4, value: { type: "number", value: 1 }, style: style() }],
           },
         ],
-        merges: [merge, merge],
+        merges: [merge, merge, { top: 0, left: 4, bottom: 0, right: 4 }],
       }),
     );
 
@@ -242,7 +242,17 @@ describe("XLSX layout", () => {
             cells: [{ column: 4, value: { type: "number", value: 1 }, style: style() }],
           },
         ],
-        hyperlinks: Array.from({ length: 6 }, () => hyperlink),
+        hyperlinks: [
+          ...Array.from({ length: 4 }, () => hyperlink),
+          {
+            range: { top: 0, left: 0, bottom: 0, right: 4 },
+            href: "https://large.example.com",
+          },
+          {
+            range: { top: 0, left: 4, bottom: 0, right: 4 },
+            href: "https://small.example.com",
+          },
+        ],
       }),
     );
 
