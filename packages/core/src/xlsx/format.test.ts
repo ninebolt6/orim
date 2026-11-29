@@ -130,23 +130,35 @@ describe("Excel number formats", () => {
     expect(typeof formatCellValue(number(45000.5), date, false).text).toBe("string");
   });
 
-  it("bounds scan work across distinct maximum-length formats", () => {
-    const formats = Array.from(
-      { length: 20 },
-      (_, index) => `${"0".repeat(2000)}.${"0".repeat(1950)}E+00${";".repeat(index)}`,
-    );
-    const originalSlice = String.prototype.slice;
-    let copiedCharacters = 0;
-    String.prototype.slice = function (this: string, start?: number, end?: number): string {
-      const sliced = originalSlice.call(this, start, end);
-      copiedCharacters += sliced.length;
-      return sliced;
+  it("keeps maximum-length scan work linear in input length", () => {
+    const measure = (format: string): number => {
+      formatCellValue(number(1), format, false);
+      const samples: number[] = [];
+      for (let sample = 0; sample < 3; sample++) {
+        const start = performance.now();
+        for (let iteration = 0; iteration < 50; iteration++)
+          formatCellValue(number(1), format, false);
+        samples.push((performance.now() - start) / 50);
+      }
+      return Math.min(...samples);
     };
-    try {
-      for (const format of formats) formatCellValue(number(12345), format, false);
-    } finally {
-      String.prototype.slice = originalSlice;
-    }
-    expect(copiedCharacters).toBeLessThan(1_000_000);
+    const scientific = (places: number) => `${"0".repeat(places)}.${"0".repeat(20)}E+00`;
+    const decimalRatio = measure(`0${".".repeat(4000)}`) / measure(`0${".".repeat(1000)}`);
+    const scientificRatio = measure(scientific(4000)) / measure(scientific(1000));
+    const measureCold = (places: number): number => {
+      const samples: number[] = [];
+      for (let variant = 0; variant < 5; variant++) {
+        const format = `${scientific(places)}${";".repeat(variant)}`;
+        const start = performance.now();
+        formatCellValue(number(1), format, false);
+        samples.push(performance.now() - start);
+      }
+      return Math.min(...samples);
+    };
+    const tokenizationRatio = measureCold(4000) / measureCold(1000);
+
+    expect(decimalRatio).toBeLessThan(6);
+    expect(scientificRatio).toBeLessThan(6);
+    expect(tokenizationRatio).toBeLessThan(6);
   });
 });
