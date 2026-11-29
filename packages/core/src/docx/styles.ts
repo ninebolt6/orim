@@ -223,33 +223,45 @@ export const mergeLayers = <T extends object>(
   return merged;
 };
 
-const breakBasedOnCycles = <T extends { basedOn?: string }>(items: Map<string, T>): void => {
+const breakBasedOnCycles = <T extends { basedOn?: string }>(
+  items: ReadonlyMap<string, T>,
+): ReadonlyMap<string, T> => {
+  const links = new Map<string, string | undefined>(
+    Array.from(items, ([id, item]) => [id, item.basedOn]),
+  );
+  const cuts = new Set<string>();
   const state = new Map<string, 1 | 2>();
   for (const id of items.keys()) {
     if (state.has(id)) continue;
     const path: string[] = [];
     let current: string | undefined = id;
     while (current) {
-      const item = items.get(current);
-      if (!item) break;
+      if (!items.has(current)) break;
       const itemState = state.get(current);
       if (itemState === 1) {
         const cycleStart = path.indexOf(current);
         if (cycleStart >= 0) {
           const cycle = path.slice(cycleStart);
           const cut = cycle.reduce((larger, value) => (value > larger ? value : larger));
-          const target = items.get(cut);
-          if (target) target.basedOn = undefined;
+          cuts.add(cut);
+          links.set(cut, undefined);
         }
         break;
       }
       if (itemState === 2) break;
       state.set(current, 1);
       path.push(current);
-      current = item.basedOn;
+      current = links.get(current);
     }
     for (const node of path) state.set(node, 2);
   }
+  if (!cuts.size) return items;
+  return new Map(
+    Array.from(items, ([id, item]) => [
+      id,
+      cuts.has(id) ? ({ ...item, basedOn: undefined } as T) : item,
+    ]),
+  );
 };
 
 export const parseStyles = (
@@ -290,8 +302,8 @@ export const parseStyles = (
       });
     }
   }
-  breakBasedOnCycles(styles);
-  breakBasedOnCycles(tableStyles);
+  const stylesWithoutCycles = breakBasedOnCycles(styles);
+  const tableStylesWithoutCycles = breakBasedOnCycles(tableStyles);
 
   const chainValues = <S, T extends object>(
     lookup: (id: string) => S | undefined,
@@ -339,7 +351,7 @@ export const parseStyles = (
     chainValues<Style, T>(
       (id) => {
         hooks.onStyleLookup?.(id);
-        return styles.get(id);
+        return stylesWithoutCycles.get(id);
       },
       (style) => style.basedOn,
       properties,
@@ -358,7 +370,7 @@ export const parseStyles = (
     { basedOn?: string; properties: TableStyleProperties },
     TableStyleProperties
   >(
-    (id) => tableStyles.get(id),
+    (id) => tableStylesWithoutCycles.get(id),
     (style) => style.basedOn,
     (style) => style.properties,
     ["borders", "margins"],
