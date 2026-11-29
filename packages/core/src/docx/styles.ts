@@ -5,27 +5,37 @@ import { themeEastAsiaFont, type ThemeFonts } from "../drawingml/theme";
 import { safeListLevel } from "./numbering";
 import type { ParagraphProperties, TextStyle } from "./model";
 
-type BorderSides = Partial<
-  Record<"top" | "right" | "bottom" | "left" | "insideH" | "insideV", string>
+type BorderSides = Readonly<
+  Partial<Record<"top" | "right" | "bottom" | "left" | "insideH" | "insideV", string>>
 >;
-type CellMargins = Partial<Record<"top" | "right" | "bottom" | "left", number>>;
+type CellMargins = Readonly<Partial<Record<"top" | "right" | "bottom" | "left", number>>>;
 export type RawRunProperties = Partial<TextStyle> & {
-  fontLatin?: string;
-  fontEastAsia?: string;
-  fontEastAsiaLanguage?: string;
+  readonly fontLatin?: string;
+  readonly fontEastAsia?: string;
+  readonly fontEastAsiaLanguage?: string;
 };
 
 export interface TableStyleProperties {
-  borders: BorderSides;
-  margins: CellMargins;
-  cellShading?: string;
+  readonly borders: BorderSides;
+  readonly margins: CellMargins;
+  readonly cellShading?: string;
+}
+
+interface NumberingProperties {
+  readonly numId?: string;
+  readonly level?: number;
 }
 
 interface Style {
-  basedOn?: string;
-  paragraph: Partial<ParagraphProperties>;
-  run: RawRunProperties;
-  numbering: { numId?: string; level?: number };
+  readonly basedOn?: string;
+  readonly paragraph: Partial<ParagraphProperties>;
+  readonly run: RawRunProperties;
+  readonly numbering: NumberingProperties;
+}
+
+interface TableStyle {
+  readonly basedOn?: string;
+  readonly properties: TableStyleProperties;
 }
 
 export interface StyleSheet {
@@ -36,7 +46,7 @@ export interface StyleSheet {
     direct?: RawRunProperties,
     text?: string,
   ): TextStyle;
-  numbering(styleId?: string): { numId?: string; level?: number };
+  numbering(styleId?: string): NumberingProperties;
   table(styleId?: string): TableStyleProperties;
 }
 
@@ -270,7 +280,7 @@ export const parseStyles = (
   hooks: { onStyleLookup?: (id: string) => void } = {},
 ): StyleSheet => {
   const styles = new Map<string, Style>();
-  const tableStyles = new Map<string, { basedOn?: string; properties: TableStyleProperties }>();
+  const tableStyles = new Map<string, TableStyle>();
   let defaultTableStyle: string | undefined;
   const defaults = doc && descendants(doc, "docDefaults")[0];
   const defaultParagraph = paragraphProperties(first(first(defaults, "pPrDefault"), "pPr"));
@@ -362,14 +372,8 @@ export const parseStyles = (
     ["borders", "borderSpacing"],
   );
   const runChain = styleChain<RawRunProperties>((style) => style.run, []);
-  const numberingChain = styleChain<{ numId?: string; level?: number }>(
-    (style) => style.numbering,
-    [],
-  );
-  const tableChainValues = chainValues<
-    { basedOn?: string; properties: TableStyleProperties },
-    TableStyleProperties
-  >(
+  const numberingChain = styleChain<NumberingProperties>((style) => style.numbering, []);
+  const tableChainValues = chainValues<TableStyle, TableStyleProperties>(
     (id) => tableStylesWithoutCycles.get(id),
     (style) => style.basedOn,
     (style) => style.properties,
@@ -437,15 +441,10 @@ export const parseStyles = (
       );
     },
     numbering(styleId) {
-      return { ...numberingChain(styleId) };
+      return numberingChain(styleId);
     },
     table(styleId) {
-      const table = tableChain(styleId);
-      return {
-        ...table,
-        borders: { ...table.borders },
-        margins: { ...table.margins },
-      };
+      return tableChain(styleId);
     },
   };
 };
