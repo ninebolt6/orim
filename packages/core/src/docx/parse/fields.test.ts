@@ -4,6 +4,7 @@ import {
   fieldHref,
   fieldName,
   fieldStateHref,
+  fieldStateName,
   isPageField,
   MAX_FIELD_DEPTH,
 } from "./fields";
@@ -58,5 +59,22 @@ describe("complex field state", () => {
     for (let index = 0; index < MAX_FIELD_DEPTH; index++) fields.end();
 
     expect(fieldName(fields.current()!.instruction)).toBe("PAGE");
+  });
+
+  it("does not apply an outer hyperlink inside overflowed nested fields", () => {
+    const fields = createFieldStack();
+    fields.begin();
+    fields.append(' HYPERLINK "https://outer.example" ');
+    fields.separate();
+
+    for (let index = 0; index < MAX_FIELD_DEPTH; index++) fields.begin();
+    expect(
+      fields.findLast((field) => field.stage === "result" && fieldStateName(field) === "HYPERLINK"),
+    ).toBeUndefined();
+    for (let index = 0; index < MAX_FIELD_DEPTH; index++) fields.end();
+
+    expect(
+      fields.findLast((field) => field.stage === "result" && fieldStateName(field) === "HYPERLINK"),
+    ).toBeDefined();
   });
 });

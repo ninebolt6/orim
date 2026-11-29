@@ -43,6 +43,7 @@ export const createFieldStack = (): FieldStack => {
       return stack.some((field) => predicate(snapshot(field)));
     },
     findLast(predicate) {
+      if (overflow) return undefined;
       return [...stack].reverse().map(snapshot).find(predicate);
     },
     begin(style) {
