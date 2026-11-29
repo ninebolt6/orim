@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatCellValue } from "./format";
+import { countIntegerPlaceholders, decimalPointIndex, formatCellValue } from "./format";
 
 const number = (value: number) => ({ type: "number" as const, value });
 const string = (value: string) => ({ type: "string" as const, value });
@@ -146,5 +146,41 @@ describe("Excel number formats", () => {
     };
 
     expect(copiedCharacters(4000) / copiedCharacters(1000)).toBeLessThan(6);
+  });
+
+  it("keeps decimal and scientific token scans linear in token count", () => {
+    const measuredArray = <T>(items: T[]): { items: T[]; work: () => number } => {
+      let work = 0;
+      const proxied = new Proxy(items, {
+        get(target, property) {
+          if (typeof property === "string" && /^\d+$/.test(property)) work++;
+          if (property === "slice")
+            return (start?: number, end?: number): T[] => {
+              const copied = target.slice(start, end);
+              work += copied.length;
+              return copied;
+            };
+          return Reflect.get(target, property);
+        },
+      }) as T[];
+      return { items: proxied, work: () => work };
+    };
+    const decimalWork = (places: number): number => {
+      const measured = measuredArray(
+        Array.from({ length: places }, () => ({ kind: "symbol" as const, value: "." })),
+      );
+      decimalPointIndex(measured.items);
+      return measured.work();
+    };
+    const scientificWork = (places: number): number => {
+      const measured = measuredArray(
+        Array.from({ length: places }, () => ({ kind: "placeholder" as const, value: "0" })),
+      );
+      countIntegerPlaceholders(measured.items);
+      return measured.work();
+    };
+
+    expect(decimalWork(4000) / decimalWork(1000)).toBeLessThan(6);
+    expect(scientificWork(4000) / scientificWork(1000)).toBeLessThan(6);
   });
 });

@@ -601,6 +601,28 @@ const integerText = (
     : result;
 };
 
+export const countIntegerPlaceholders = (mantissaTokens: readonly FormatToken[]): number => {
+  let integerDigits = 0;
+  let decimalSeen = false;
+  for (const token of mantissaTokens) {
+    if (token.value === ".") decimalSeen = true;
+    else if (!decimalSeen && token.kind === "placeholder") integerDigits++;
+  }
+  return integerDigits;
+};
+
+export const decimalPointIndex = (tokens: readonly FormatToken[]): number => {
+  let decimalIndex = -1;
+  let followingPlaceholder = false;
+  for (let index = tokens.length - 1; index >= 0; index--) {
+    const token = tokens[index]!;
+    if (token.kind === "placeholder") followingPlaceholder = true;
+    else if (token.kind === "symbol" && token.value === "." && followingPlaceholder)
+      decimalIndex = index;
+  }
+  return decimalIndex;
+};
+
 const decimalFormat = (
   tokens: readonly FormatToken[],
   value: number,
@@ -614,12 +636,7 @@ const decimalFormat = (
   if (scientificIndex >= 0) {
     const scientific = tokens[scientificIndex]!;
     const mantissaTokens = tokens.slice(0, scientificIndex);
-    let integerDigits = 0;
-    let decimalSeen = false;
-    for (const token of mantissaTokens) {
-      if (token.value === ".") decimalSeen = true;
-      else if (!decimalSeen && token.kind === "placeholder") integerDigits++;
-    }
+    const integerDigits = countIntegerPlaceholders(mantissaTokens);
     const absolute = Math.abs(value) * 100 ** percentCount;
     const exponent =
       absolute === 0
@@ -649,14 +666,7 @@ const decimalFormat = (
   const slashFormat = fractionFormat(tokens, value);
   if (slashFormat !== undefined) return { text: slashFormat, valid: true };
 
-  let decimalIndex = -1;
-  let followingPlaceholder = false;
-  for (let index = tokens.length - 1; index >= 0; index--) {
-    const token = tokens[index]!;
-    if (token.kind === "placeholder") followingPlaceholder = true;
-    else if (token.kind === "symbol" && token.value === "." && followingPlaceholder)
-      decimalIndex = index;
-  }
+  const decimalIndex = decimalPointIndex(tokens);
   const beforeDecimal = decimalIndex < 0 ? tokens : tokens.slice(0, decimalIndex);
   const integerPlaces = placeholders(beforeDecimal);
   const firstPlace = integerPlaces[0]!;
