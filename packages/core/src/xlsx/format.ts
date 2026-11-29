@@ -426,23 +426,14 @@ const dateValue = (tokens: readonly FormatToken[], serial: number, date1904: boo
   }
   const details = dateDetails(serial, date1904, subSecondDigits);
   const hasPeriod = tokens.some((token) => token.kind === "period");
-  const isDateType = (token: FormatToken): boolean => /^(?:y|m|d|h|sec)/.test(token.kind);
-  const isDateBarrier = (token: FormatToken): boolean => /^(?:un|pe|j)/.test(token.kind);
-  const previousDateTypes: (string | undefined)[] = [];
-  let previousDateType: string | undefined;
-  tokens.forEach((token, index) => {
-    previousDateTypes[index] = previousDateType;
-    if (isDateType(token)) previousDateType = token.kind;
-    else if (isDateBarrier(token)) previousDateType = undefined;
-  });
-  const nextDateTypes: (string | undefined)[] = [];
-  let nextDateType: string | undefined;
-  for (let index = tokens.length - 1; index >= 0; index--) {
-    const token = tokens[index]!;
-    nextDateTypes[index] = nextDateType;
-    if (isDateType(token)) nextDateType = token.kind;
-    else if (isDateBarrier(token)) nextDateType = undefined;
-  }
+  const nearestDateType = (index: number, direction: -1 | 1): string | undefined => {
+    for (let cursor = index + direction; tokens[cursor]; cursor += direction) {
+      const token = tokens[cursor]!;
+      if (/^(?:y|m|d|h|sec)/.test(token.kind)) return token.kind;
+      if (/^(?:un|pe|j)/.test(token.kind)) return undefined;
+    }
+    return undefined;
+  };
   return tokens
     .map((token, index) => {
       if (fractionalSeconds >= 0 && index === fractionalSeconds) return `.${details.fraction}`;
@@ -456,8 +447,8 @@ const dateValue = (tokens: readonly FormatToken[], serial: number, date1904: boo
       if (token.kind === "year")
         return token.value.length <= 2 ? pad(details.year % 100, 2) : pad(details.year, 4);
       if (token.kind === "month") {
-        const previous = previousDateTypes[index];
-        const next = nextDateTypes[index];
+        const previous = nearestDateType(index, -1);
+        const next = nearestDateType(index, 1);
         const isMinute = previous === "hour" || next === "second";
         if (isMinute)
           return token.value.length === 1 ? String(details.minute) : pad(details.minute, 2);
