@@ -236,9 +236,6 @@ export const mergeLayers = <T extends object>(
 const breakBasedOnCycles = <T extends { basedOn?: string }>(
   items: ReadonlyMap<string, T>,
 ): ReadonlyMap<string, T> => {
-  const links = new Map<string, string | undefined>(
-    Array.from(items, ([id, item]) => [id, item.basedOn]),
-  );
   const cuts = new Set<string>();
   const state = new Map<string, 1 | 2>();
   for (const id of items.keys()) {
@@ -254,14 +251,13 @@ const breakBasedOnCycles = <T extends { basedOn?: string }>(
           const cycle = path.slice(cycleStart);
           const cut = cycle.reduce((larger, value) => (value > larger ? value : larger));
           cuts.add(cut);
-          links.set(cut, undefined);
         }
         break;
       }
       if (itemState === 2) break;
       state.set(current, 1);
       path.push(current);
-      current = links.get(current);
+      current = items.get(current)?.basedOn;
     }
     for (const node of path) state.set(node, 2);
   }
