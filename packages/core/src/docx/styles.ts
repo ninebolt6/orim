@@ -252,7 +252,11 @@ const breakBasedOnCycles = <T extends { basedOn?: string }>(items: Map<string, T
   }
 };
 
-export const parseStyles = (doc: Document | undefined, theme: Theme = {}): StyleSheet => {
+export const parseStyles = (
+  doc: Document | undefined,
+  theme: Theme = {},
+  hooks: { onStyleLookup?: (id: string) => void } = {},
+): StyleSheet => {
   const styles = new Map<string, Style>();
   const tableStyles = new Map<string, { basedOn?: string; properties: TableStyleProperties }>();
   let defaultTableStyle: string | undefined;
@@ -333,7 +337,10 @@ export const parseStyles = (doc: Document | undefined, theme: Theme = {}): Style
     nestedKeys: readonly (keyof T)[],
   ) =>
     chainValues<Style, T>(
-      (id) => styles.get(id),
+      (id) => {
+        hooks.onStyleLookup?.(id);
+        return styles.get(id);
+      },
       (style) => style.basedOn,
       properties,
       nestedKeys,

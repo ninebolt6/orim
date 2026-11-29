@@ -158,10 +158,13 @@ describe("DOCX styles", () => {
       `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">${styleNodes}</w:styles>`,
       "application/xml",
     );
-    const styles = parseStyles(doc);
+    let lookups = 0;
+    const styles = parseStyles(doc, {}, { onStyleLookup: () => lookups++ });
 
     for (let index = 0; index < count; index++) expect(styles.run(`S${index}`).fontSize).toBe(10);
     expect(styles.run(`S${count - 1}`).bold).toBe(Boolean((count - 1) % 2));
+    expect(lookups).toBeGreaterThan(0);
+    expect(lookups).toBeLessThanOrEqual(count * 4);
   });
 
   it("resolves malformed cyclic style inheritance deterministically", () => {
