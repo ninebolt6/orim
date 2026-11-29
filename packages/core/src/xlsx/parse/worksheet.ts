@@ -11,7 +11,7 @@ import type {
   Worksheet,
 } from "../model";
 import { parseCellRef, parseRange } from "../ref";
-import { MAX_COLUMNS, MAX_ROWS } from "../layout";
+import { MAX_CELLS, MAX_COLUMNS, MAX_ROWS } from "../layout";
 import type { StyleTable } from "./styles";
 
 const EMPTY: CellValue = { type: "empty" };
@@ -193,7 +193,9 @@ export const parseWorksheet = (root: Element, context: WorksheetContext): Worksh
     Number.isFinite(rawDefaultRow) && rawDefaultRow >= 0
       ? Math.min(maxRowHeight, rawDefaultRow)
       : 15;
-  const columns = elements(first(root, "cols"), "col").flatMap((column) => {
+  const columnDefinitions = elements(first(root, "cols"), "col");
+  const columnsTruncated = columnDefinitions.length > MAX_CELLS;
+  const columns = columnDefinitions.slice(0, MAX_CELLS).flatMap((column) => {
     const min = Number(attr(column, "min")) - 1;
     const max = Number(attr(column, "max")) - 1;
     if (
@@ -261,8 +263,10 @@ export const parseWorksheet = (root: Element, context: WorksheetContext): Worksh
       targetRow.cells.set(column, cell);
     }
   }
+  const hyperlinkDefinitions = elements(first(root, "hyperlinks"), "hyperlink");
+  const hyperlinksTruncated = hyperlinkDefinitions.length > MAX_CELLS;
   const hyperlinks: Hyperlink[] = [];
-  for (const link of elements(first(root, "hyperlinks"), "hyperlink")) {
+  for (const link of hyperlinkDefinitions.slice(0, MAX_CELLS)) {
     const range = parseRange(attr(link, "ref") ?? "");
     const relId = relationshipId(link);
     const rel = relId ? relationships.get(relId) : undefined;
@@ -281,7 +285,9 @@ export const parseWorksheet = (root: Element, context: WorksheetContext): Worksh
     frozen && Number.isFinite(Number(attr(pane, "xSplit")))
       ? Math.min(MAX_COLUMNS, Math.max(0, Math.trunc(Number(attr(pane, "xSplit")))))
       : 0;
-  const merges = elements(first(root, "mergeCells"), "mergeCell").flatMap((merge) => {
+  const mergeDefinitions = elements(first(root, "mergeCells"), "mergeCell");
+  const mergesTruncated = mergeDefinitions.length > MAX_CELLS;
+  const merges = mergeDefinitions.slice(0, MAX_CELLS).flatMap((merge) => {
     const range = parseRange(attr(merge, "ref") ?? "");
     return range ? [range] : [];
   });
@@ -306,6 +312,7 @@ export const parseWorksheet = (root: Element, context: WorksheetContext): Worksh
     },
     showGridLines: boolAttribute(sheetView, "showGridLines", true),
     showHeaders: boolAttribute(sheetView, "showRowColHeaders", true),
+    ...(columnsTruncated || hyperlinksTruncated || mergesTruncated ? { truncated: true } : {}),
   };
 };
 

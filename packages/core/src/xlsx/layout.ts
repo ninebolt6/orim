@@ -1,3 +1,4 @@
+import { safeHref } from "../common/sanitize";
 import { hasValue, type Cell, type CellRange, type CellStyle, type Worksheet } from "./model";
 
 export const MAX_ROWS = 5000;
@@ -37,6 +38,7 @@ export interface WorksheetLayout {
   readonly columnAt: ReadonlyMap<number, LayoutColumn>;
   readonly mergeAt: ReadonlyMap<string, LayoutMerge>;
   readonly covered: ReadonlySet<string>;
+  readonly hyperlinks: ReadonlyMap<string, string>;
 }
 
 export const visibleSpan = (
@@ -62,6 +64,23 @@ export const visibleSpan = (
 };
 
 const key = (row: number, column: number): string => `${row}:${column}`;
+
+interface VisibleRangeProjection {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+  readonly right: number;
+}
+
+const projectVisibleRange = (
+  rows: readonly LayoutRow[],
+  columns: readonly LayoutColumn[],
+  range: CellRange,
+): VisibleRangeProjection | undefined => {
+  const [top, bottom] = visibleSpan(rows, range.top, range.bottom);
+  const [left, right] = visibleSpan(columns, range.left, range.right);
+  return top < bottom && left < right ? { top, bottom, left, right } : undefined;
+};
 
 const hasStyledExtent = (style: CellStyle | undefined): boolean =>
   Boolean(style?.fill || (style && Object.keys(style.border).length));
@@ -109,15 +128,15 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
   }
   if (styledExtent && bottom >= 0 && right < 0) right = 0;
   if (styledExtent && right >= 0 && bottom < 0) bottom = 0;
-  let truncated = false;
+  let truncated = worksheet.truncated === true;
   const columns: LayoutColumn[] = [];
   for (let index = 0; index <= right; index++) {
-    const source = columnRange(worksheet, index);
-    if (source?.hidden) continue;
-    if (columns.length >= MAX_COLUMNS) {
+    if (index >= MAX_COLUMNS) {
       truncated = true;
       break;
     }
+    const source = columnRange(worksheet, index);
+    if (source?.hidden) continue;
     columns.push({
       index,
       width: source?.width ?? worksheet.defaultColumnWidth,
@@ -166,21 +185,29 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
   const merges: LayoutMerge[] = [];
   const mergeAt = new Map<string, LayoutMerge>();
   const covered = new Set<string>();
-  const occupied = new Set<string>();
+  const cellCount = rows.length * columns.length;
+  const occupied = new Uint8Array(cellCount);
+  // Valid merge ranges do not overlap, so their visible areas fit within the grid.
+  let mergeScans = 0;
   for (const range of worksheet.merges) {
-    const rowIndexes = rows
-      .slice(...visibleSpan(rows, range.top, range.bottom))
-      .map((row) => row.index);
-    const columnIndexes = columns
-      .slice(...visibleSpan(columns, range.left, range.right))
-      .map((column) => column.index);
-    const anchorRow = rowIndexes[0];
-    const anchorColumn = columnIndexes[0];
-    if (anchorRow === undefined || anchorColumn === undefined) continue;
+    const projection = projectVisibleRange(rows, columns, range);
+    if (!projection) continue;
+    const rowSpan = projection.bottom - projection.top;
+    const columnSpan = projection.right - projection.left;
+    const area = rowSpan * columnSpan;
+    if (mergeScans + area > cellCount) {
+      truncated = true;
+      break;
+    }
+    mergeScans += area;
     let overlaps = false;
-    for (const row of rowIndexes) {
-      for (const column of columnIndexes) {
-        if (occupied.has(key(row, column))) {
+    for (let rowPosition = projection.top; rowPosition < projection.bottom; rowPosition++) {
+      for (
+        let columnPosition = projection.left;
+        columnPosition < projection.right;
+        columnPosition++
+      ) {
+        if (occupied[rowPosition * columns.length + columnPosition]) {
           overlaps = true;
           break;
         }
@@ -188,23 +215,61 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
       if (overlaps) break;
     }
     if (overlaps) continue;
+    const anchorRow = rows[projection.top]!.index;
+    const anchorColumn = columns[projection.left]!.index;
     const merge: LayoutMerge = {
       range,
       anchorRow,
       anchorColumn,
-      rowSpan: rowIndexes.length,
-      columnSpan: columnIndexes.length,
+      rowSpan,
+      columnSpan,
       cell: cells.get(key(range.top, range.left)),
     };
     merges.push(merge);
     mergeAt.set(key(anchorRow, anchorColumn), merge);
-    for (const row of rowIndexes)
-      for (const column of columnIndexes)
-        if (row !== anchorRow || column !== anchorColumn) covered.add(key(row, column));
-    for (const row of rowIndexes)
-      for (const column of columnIndexes) occupied.add(key(row, column));
+    for (let rowPosition = projection.top; rowPosition < projection.bottom; rowPosition++) {
+      const rowIndex = rows[rowPosition]!.index;
+      for (
+        let columnPosition = projection.left;
+        columnPosition < projection.right;
+        columnPosition++
+      ) {
+        occupied[rowPosition * columns.length + columnPosition] = 1;
+        if (rowPosition !== projection.top || columnPosition !== projection.left) {
+          covered.add(key(rowIndex, columns[columnPosition]!.index));
+        }
+      }
+    }
   }
-  return { rows, columns, merges, truncated, rowAt, columnAt, mergeAt, covered };
+  const hyperlinks = new Map<string, string>();
+  // Allow limited overlapping hyperlink ranges while bounding pathological rescanning.
+  const hyperlinkScanLimit = cellCount * 4;
+  let hyperlinkScans = 0;
+  for (const link of worksheet.hyperlinks) {
+    if (hyperlinks.size >= cellCount - covered.size) break;
+    const href = safeHref(link.href);
+    if (!href) continue;
+    const projection = projectVisibleRange(rows, columns, link.range);
+    if (!projection) continue;
+    const area = (projection.bottom - projection.top) * (projection.right - projection.left);
+    if (hyperlinkScans + area > hyperlinkScanLimit) {
+      truncated = true;
+      break;
+    }
+    hyperlinkScans += area;
+    for (let rowPosition = projection.top; rowPosition < projection.bottom; rowPosition++) {
+      const rowIndex = rows[rowPosition]!.index;
+      for (
+        let columnPosition = projection.left;
+        columnPosition < projection.right;
+        columnPosition++
+      ) {
+        const cellKey = key(rowIndex, columns[columnPosition]!.index);
+        if (!covered.has(cellKey) && !hyperlinks.has(cellKey)) hyperlinks.set(cellKey, href);
+      }
+    }
+  }
+  return { rows, columns, merges, truncated, rowAt, columnAt, mergeAt, covered, hyperlinks };
 };
 
 export const layoutKey = key;

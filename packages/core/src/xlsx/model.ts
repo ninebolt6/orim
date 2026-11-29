@@ -18,6 +18,7 @@ export interface Worksheet {
   readonly frozen: { readonly rows: number; readonly columns: number };
   readonly showGridLines: boolean;
   readonly showHeaders: boolean;
+  readonly truncated?: boolean;
 }
 
 export interface CellRange {
