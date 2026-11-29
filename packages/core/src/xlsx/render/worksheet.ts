@@ -136,7 +136,7 @@ export const renderWorksheet = (
     table.style.borderCollapse = "collapse";
     const showHeaders = worksheet.showHeaders;
     const headerWidth = showHeaders ? HEADER_WIDTH : 0;
-    const widths = layout.columns.map((column) => column.width);
+    let widths = layout.columns.map((column) => column.width);
     const columnElements: HTMLTableColElement[] = [];
     const resizeHandles: HTMLDivElement[] = [];
     table.style.width = `${headerWidth + widths.reduce((total, width) => total + width, 0)}px`;
@@ -163,7 +163,7 @@ export const renderWorksheet = (
     };
     const resizeColumn = (columnIndex: number, width: number): void => {
       const resizedWidth = Math.max(MIN_COLUMN_WIDTH, width);
-      widths[columnIndex] = resizedWidth;
+      widths = widths.map((current, index) => (index === columnIndex ? resizedWidth : current));
       columnElements[columnIndex]!.style.width = `${resizedWidth}px`;
       resizeHandles[columnIndex]?.setAttribute("aria-valuenow", String(Math.round(resizedWidth)));
       table.style.width = `${headerWidth + widths.reduce((total, current) => total + current, 0)}px`;
