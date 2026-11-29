@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { formatCellValue } from "./format";
+import { countIntegerPlaceholders, decimalPointIndex, formatCellValue } from "./format";
 
 const number = (value: number) => ({ type: "number" as const, value });
 const string = (value: string) => ({ type: "string" as const, value });
@@ -118,5 +118,69 @@ describe("Excel number formats", () => {
         expect(typeof formatCellValue(number(value), format, false).text).toBe("string");
     expect(formatCellValue(number(1e10), "[h]:mm", false).text).toBe("10000000000");
     expect(formatCellValue(number(1e100), "yyyy-mm-dd", false).text).toBe("########");
+  });
+
+  it("keeps maximum-length scientific, decimal, and date-token scans linear", () => {
+    const scientific = `${"0".repeat(2000)}.${"0".repeat(2000)}E+00`;
+    const decimal = `${"0".repeat(2000)}.${"0".repeat(2000)}`;
+    const date = `h${"m.".repeat(1500)}s`;
+
+    expect(formatCellValue(number(12345), scientific, false).text).toContain("E+");
+    expect(formatCellValue(number(12345), decimal, false).text).toHaveLength(4001);
+    expect(typeof formatCellValue(number(45000.5), date, false).text).toBe("string");
+  });
+
+  it("keeps maximum-length scan copying linear in input length", () => {
+    const copiedCharacters = (places: number): number => {
+      // Instrument only this object; shared String.prototype remains untouched.
+      const measured = new String(`0${".".repeat(places)}`);
+      const slice = measured.slice;
+      let copied = 0;
+      measured.slice = (start?: number, end?: number): string => {
+        const result = slice.call(measured, start, end);
+        copied += result.length;
+        return result;
+      };
+      formatCellValue(number(1), measured as unknown as string, false);
+      return copied;
+    };
+
+    expect(copiedCharacters(4000) / copiedCharacters(1000)).toBeLessThan(6);
+  });
+
+  it("keeps decimal and scientific token scans linear in token count", () => {
+    const measuredArray = <T>(items: T[]): { items: T[]; work: () => number } => {
+      let work = 0;
+      const proxied = new Proxy(items, {
+        get(target, property) {
+          if (typeof property === "string" && /^\d+$/.test(property)) work++;
+          if (property === "slice")
+            return (start?: number, end?: number): T[] => {
+              const copied = target.slice(start, end);
+              work += copied.length;
+              return copied;
+            };
+          return Reflect.get(target, property);
+        },
+      }) as T[];
+      return { items: proxied, work: () => work };
+    };
+    const decimalWork = (places: number): number => {
+      const measured = measuredArray(
+        Array.from({ length: places }, () => ({ kind: "symbol" as const, value: "." })),
+      );
+      decimalPointIndex(measured.items);
+      return measured.work();
+    };
+    const scientificWork = (places: number): number => {
+      const measured = measuredArray(
+        Array.from({ length: places }, () => ({ kind: "placeholder" as const, value: "0" })),
+      );
+      countIntegerPlaceholders(measured.items);
+      return measured.work();
+    };
+
+    expect(decimalWork(4000) / decimalWork(1000)).toBeLessThan(6);
+    expect(scientificWork(4000) / scientificWork(1000)).toBeLessThan(6);
   });
 });
