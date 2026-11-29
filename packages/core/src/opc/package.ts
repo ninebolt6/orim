@@ -5,17 +5,17 @@ import type { MediaPart } from "../common/media";
 export type PackageInput = ArrayBuffer | Uint8Array | Blob;
 
 export interface Relationship {
-  id: string;
-  type: string;
-  target: string;
-  external: boolean;
+  readonly id: string;
+  readonly type: string;
+  readonly target: string;
+  readonly external: boolean;
 }
 
 export interface OpcPackage {
   zip: ZipArchive;
   xml(path: string): Promise<Document>;
   bytes(path: string): Promise<Uint8Array>;
-  relationships(path: string): Promise<Map<string, Relationship>>;
+  relationships(path: string): Promise<ReadonlyMap<string, Relationship>>;
   resolve(source: string, target: string): string;
   mime(path: string): Promise<string>;
 }
@@ -50,7 +50,7 @@ export const openOpc = (input: ArrayBuffer | Uint8Array): OpcPackage => {
       throw new Error(`Invalid XML part: ${path}`);
     return doc;
   };
-  const relCache = new Map<string, Promise<Map<string, Relationship>>>();
+  const relCache = new Map<string, Promise<ReadonlyMap<string, Relationship>>>();
   const contentTypes = new Map<string, string>();
   const typesPath = "[Content_Types].xml";
   let types: Promise<void> | undefined;
