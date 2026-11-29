@@ -203,4 +203,21 @@ describe("DOCX styles", () => {
     expect(border(right)).toContain("double");
     expect(border(inheritedTop)).toBe("none");
   });
+
+  it("returns copies of cached table and numbering results", () => {
+    const doc = new DOMParser().parseFromString(
+      `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:style w:type="paragraph" w:styleId="List"><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="4"/></w:numPr></w:pPr></w:style><w:style w:type="table" w:default="1" w:styleId="TableGrid"><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4"/></w:tblBorders><w:tblCellMar><w:left w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style></w:styles>`,
+      "application/xml",
+    );
+    const styles = parseStyles(doc);
+    const table = styles.table();
+    const numbering = styles.numbering("List");
+    table.borders.top = "mutated";
+    table.margins.left = 99;
+    numbering.numId = "mutated";
+
+    expect(styles.table().borders.top).toContain("solid");
+    expect(styles.table().margins.left).toBe(5.4);
+    expect(styles.numbering("List").numId).toBe("4");
+  });
 });

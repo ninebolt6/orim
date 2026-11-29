@@ -418,10 +418,15 @@ export const parseStyles = (doc: Document | undefined, theme: Theme = {}): Style
       );
     },
     numbering(styleId) {
-      return numberingChain(styleId);
+      return { ...numberingChain(styleId) };
     },
     table(styleId) {
-      return tableChain(styleId);
+      const table = tableChain(styleId);
+      return {
+        ...table,
+        borders: { ...table.borders },
+        margins: { ...table.margins },
+      };
     },
   };
 };
