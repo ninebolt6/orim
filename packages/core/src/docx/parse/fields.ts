@@ -78,7 +78,7 @@ export const createFieldStack = (): FieldStack => {
     separate() {
       if (overflow) return undefined;
       const field = stack.at(-1);
-      if (field) {
+      if (field?.stage === "instruction") {
         field.stage = "result";
         field.name = fieldName(field.instruction);
         field.href = fieldHref(field.instruction);
