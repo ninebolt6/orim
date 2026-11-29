@@ -2,6 +2,7 @@ import { attr, boolValue, descendants, first, value as xmlValue } from "./xml";
 import { border } from "./borders";
 import { halfPoints, points, twips } from "./units";
 import { themeEastAsiaFont, type ThemeFonts } from "../drawingml/theme";
+import { safeListLevel } from "./numbering";
 import type { ParagraphProperties, TextStyle } from "./model";
 
 type BorderSides = Partial<
@@ -250,7 +251,7 @@ export const parseStyles = (doc: Document | undefined, theme: Theme = {}): Style
           const level = attr(first(numPr, "ilvl"), "val");
           return {
             numId: id,
-            level: level === undefined ? undefined : Number(level),
+            level: level === undefined ? undefined : safeListLevel(level),
           };
         })(),
       });
