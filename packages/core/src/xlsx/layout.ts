@@ -197,7 +197,7 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
     const area = rowSpan * columnSpan;
     if (mergeScans + area > cellCount) {
       truncated = true;
-      continue;
+      break;
     }
     mergeScans += area;
     let overlaps = false;
@@ -254,7 +254,7 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
     const area = (projection.bottom - projection.top) * (projection.right - projection.left);
     if (hyperlinkScans + area > hyperlinkScanLimit) {
       truncated = true;
-      continue;
+      break;
     }
     hyperlinkScans += area;
     for (let rowPosition = projection.top; rowPosition < projection.bottom; rowPosition++) {

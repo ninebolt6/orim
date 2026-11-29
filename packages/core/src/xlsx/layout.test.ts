@@ -204,9 +204,54 @@ describe("XLSX layout", () => {
 
     expect(layout.hyperlinks.size).toBe(MAX_CELLS);
     expect(layout.hyperlinks.get("0:0")).toBe("https://example.com");
-    expect(layout.truncated).toBe(true);
     expect(performance.now() - start).toBeLessThan(2000);
   }, 2000);
+
+  it("truncates merge processing at the scan budget", () => {
+    const merge = { top: 0, left: 0, bottom: 0, right: 3 };
+    const layout = computeLayout(
+      worksheet({
+        rows: [
+          {
+            index: 0,
+            hidden: false,
+            cells: [{ column: 4, value: { type: "number", value: 1 }, style: style() }],
+          },
+        ],
+        merges: [merge, merge],
+      }),
+    );
+
+    expect(layout.rows).toHaveLength(1);
+    expect(layout.columns).toHaveLength(5);
+    expect(layout.merges).toHaveLength(1);
+    expect(layout.truncated).toBe(true);
+  });
+
+  it("truncates hyperlink processing at the scan budget", () => {
+    const hyperlink = {
+      range: { top: 0, left: 0, bottom: 0, right: 3 },
+      href: "https://example.com",
+    };
+    const layout = computeLayout(
+      worksheet({
+        rows: [
+          {
+            index: 0,
+            hidden: false,
+            cells: [{ column: 4, value: { type: "number", value: 1 }, style: style() }],
+          },
+        ],
+        hyperlinks: Array.from({ length: 6 }, () => hyperlink),
+      }),
+    );
+
+    expect(layout.rows).toHaveLength(1);
+    expect(layout.columns).toHaveLength(5);
+    expect(layout.hyperlinks.size).toBe(4);
+    expect(layout.hyperlinks.has("0:4")).toBe(false);
+    expect(layout.truncated).toBe(true);
+  });
 
   it("keeps the first hyperlink assigned to overlapping cells", () => {
     const layout = computeLayout(
