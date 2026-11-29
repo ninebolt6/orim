@@ -128,7 +128,7 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
   }
   if (styledExtent && bottom >= 0 && right < 0) right = 0;
   if (styledExtent && right >= 0 && bottom < 0) bottom = 0;
-  let truncated = false;
+  let truncated = worksheet.truncated === true;
   const columns: LayoutColumn[] = [];
   for (let index = 0; index <= right; index++) {
     if (index >= MAX_COLUMNS) {
@@ -185,49 +185,44 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
   const merges: LayoutMerge[] = [];
   const mergeAt = new Map<string, LayoutMerge>();
   const covered = new Set<string>();
-  let rowTreeSize = 1;
-  while (rowTreeSize < rows.length) rowTreeSize *= 2;
-  const columnMask = (from: number, to: number): bigint =>
-    ((1n << BigInt(to - from)) - 1n) << BigInt(from);
-  const occupiedTree = Array(rowTreeSize * 2).fill(0n);
-  const hasOccupied = (projection: VisibleRangeProjection, mask: bigint): boolean => {
-    let left = projection.top + rowTreeSize;
-    let right = projection.bottom + rowTreeSize;
-    while (left < right) {
-      if (left & 1) {
-        if ((occupiedTree[left]! & mask) !== 0n) return true;
-        left++;
-      }
-      if (right & 1) {
-        right--;
-        if ((occupiedTree[right]! & mask) !== 0n) return true;
-      }
-      left >>= 1;
-      right >>= 1;
-    }
-    return false;
-  };
-  const occupy = (rowPosition: number, columnPosition: number): void => {
-    const bit = 1n << BigInt(columnPosition);
-    let node = rowPosition + rowTreeSize;
-    while (node > 0) {
-      occupiedTree[node] = occupiedTree[node] | bit;
-      node >>= 1;
-    }
-  };
+  const cellCount = rows.length * columns.length;
+  const occupied = new Uint8Array(cellCount);
+  // Valid merge ranges do not overlap, so their visible areas fit within the grid.
+  let mergeScans = 0;
   for (const range of worksheet.merges) {
     const projection = projectVisibleRange(rows, columns, range);
     if (!projection) continue;
-    const mask = columnMask(projection.left, projection.right);
-    if (hasOccupied(projection, mask)) continue;
+    const rowSpan = projection.bottom - projection.top;
+    const columnSpan = projection.right - projection.left;
+    const area = rowSpan * columnSpan;
+    if (mergeScans + area > cellCount) {
+      truncated = true;
+      continue;
+    }
+    mergeScans += area;
+    let overlaps = false;
+    for (let rowPosition = projection.top; rowPosition < projection.bottom; rowPosition++) {
+      for (
+        let columnPosition = projection.left;
+        columnPosition < projection.right;
+        columnPosition++
+      ) {
+        if (occupied[rowPosition * columns.length + columnPosition]) {
+          overlaps = true;
+          break;
+        }
+      }
+      if (overlaps) break;
+    }
+    if (overlaps) continue;
     const anchorRow = rows[projection.top]!.index;
     const anchorColumn = columns[projection.left]!.index;
     const merge: LayoutMerge = {
       range,
       anchorRow,
       anchorColumn,
-      rowSpan: projection.bottom - projection.top,
-      columnSpan: projection.right - projection.left,
+      rowSpan,
+      columnSpan,
       cell: cells.get(key(range.top, range.left)),
     };
     merges.push(merge);
@@ -239,7 +234,7 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
         columnPosition < projection.right;
         columnPosition++
       ) {
-        occupy(rowPosition, columnPosition);
+        occupied[rowPosition * columns.length + columnPosition] = 1;
         if (rowPosition !== projection.top || columnPosition !== projection.left) {
           covered.add(key(rowIndex, columns[columnPosition]!.index));
         }
@@ -247,46 +242,32 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
     }
   }
   const hyperlinks = new Map<string, string>();
-  const allColumns = columnMask(0, columns.length);
-  const unassignedTree = Array(rowTreeSize * 2).fill(0n);
-  for (let rowPosition = 0; rowPosition < rows.length; rowPosition++)
-    unassignedTree[rowPosition + rowTreeSize] = allColumns;
-  for (let node = rowTreeSize - 1; node > 0; node--)
-    unassignedTree[node] = unassignedTree[node * 2] | unassignedTree[node * 2 + 1];
-  const assignHyperlinks = (projection: VisibleRangeProjection, href: string): void => {
-    const mask = columnMask(projection.left, projection.right);
-    const visit = (node: number, start: number, end: number): void => {
-      if (
-        start >= projection.bottom ||
-        end <= projection.top ||
-        (unassignedTree[node] & mask) === 0n
-      )
-        return;
-      if (start + 1 === end) {
-        let bits = unassignedTree[node] & mask;
-        while (bits !== 0n) {
-          const lowest = bits & -bits;
-          const columnPosition = lowest.toString(2).length - 1;
-          const cellKey = key(rows[start]!.index, columns[columnPosition]!.index);
-          if (!covered.has(cellKey)) hyperlinks.set(cellKey, href);
-          bits ^= lowest;
-        }
-        unassignedTree[node] = unassignedTree[node] & ~mask;
-        return;
-      }
-      const middle = (start + end) >> 1;
-      visit(node * 2, start, middle);
-      visit(node * 2 + 1, middle, end);
-      unassignedTree[node] = unassignedTree[node * 2] | unassignedTree[node * 2 + 1];
-    };
-    visit(1, 0, rowTreeSize);
-  };
+  // Allow limited overlapping hyperlink ranges while bounding pathological rescanning.
+  const hyperlinkScanLimit = cellCount * 4;
+  let hyperlinkScans = 0;
   for (const link of worksheet.hyperlinks) {
-    if (hyperlinks.size >= rows.length * columns.length - covered.size) break;
+    if (hyperlinks.size >= cellCount - covered.size) break;
     const href = safeHref(link.href);
     if (!href) continue;
     const projection = projectVisibleRange(rows, columns, link.range);
-    if (projection) assignHyperlinks(projection, href);
+    if (!projection) continue;
+    const area = (projection.bottom - projection.top) * (projection.right - projection.left);
+    if (hyperlinkScans + area > hyperlinkScanLimit) {
+      truncated = true;
+      continue;
+    }
+    hyperlinkScans += area;
+    for (let rowPosition = projection.top; rowPosition < projection.bottom; rowPosition++) {
+      const rowIndex = rows[rowPosition]!.index;
+      for (
+        let columnPosition = projection.left;
+        columnPosition < projection.right;
+        columnPosition++
+      ) {
+        const cellKey = key(rowIndex, columns[columnPosition]!.index);
+        if (!covered.has(cellKey) && !hyperlinks.has(cellKey)) hyperlinks.set(cellKey, href);
+      }
+    }
   }
   return { rows, columns, merges, truncated, rowAt, columnAt, mergeAt, covered, hyperlinks };
 };

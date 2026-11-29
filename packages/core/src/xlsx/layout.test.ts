@@ -133,6 +133,10 @@ describe("XLSX layout", () => {
     expect(layout.truncated).toBe(true);
   });
 
+  it("propagates parser metadata truncation", () => {
+    expect(computeLayout(worksheet({ truncated: true })).truncated).toBe(true);
+  });
+
   it("bounds merge coverage by the cell cap", () => {
     const layout = computeLayout(
       worksheet({
@@ -154,6 +158,7 @@ describe("XLSX layout", () => {
       }),
     );
     expect(layout.merges).toHaveLength(1);
+    expect(layout.truncated).toBe(true);
     expect(performance.now() - start).toBeLessThan(2000);
   }, 2000);
 
@@ -199,6 +204,7 @@ describe("XLSX layout", () => {
 
     expect(layout.hyperlinks.size).toBe(MAX_CELLS);
     expect(layout.hyperlinks.get("0:0")).toBe("https://example.com");
+    expect(layout.truncated).toBe(true);
     expect(performance.now() - start).toBeLessThan(2000);
   }, 2000);
 

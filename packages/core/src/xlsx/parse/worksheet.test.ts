@@ -196,5 +196,6 @@ describe("XLSX worksheet parser", () => {
     expect(sheet.columns).toHaveLength(MAX_CELLS);
     expect(sheet.hyperlinks).toHaveLength(MAX_CELLS);
     expect(sheet.merges).toHaveLength(MAX_CELLS);
+    expect(sheet.truncated).toBe(true);
   });
 });
