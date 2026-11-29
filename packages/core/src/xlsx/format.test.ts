@@ -147,7 +147,7 @@ describe("Excel number formats", () => {
     const scientificRatio = measure(scientific(4000)) / measure(scientific(1000));
     const measureCold = (places: number): number => {
       const samples: number[] = [];
-      for (let variant = 0; variant < 5; variant++) {
+      for (let variant = 1; variant <= 5; variant++) {
         const format = `${scientific(places)}${";".repeat(variant)}`;
         const start = performance.now();
         formatCellValue(number(1), format, false);
