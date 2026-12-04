@@ -5,27 +5,37 @@ import { themeEastAsiaFont, type ThemeFonts } from "../drawingml/theme";
 import { safeListLevel } from "./numbering";
 import type { ParagraphProperties, TextStyle } from "./model";
 
-type BorderSides = Partial<
-  Record<"top" | "right" | "bottom" | "left" | "insideH" | "insideV", string>
+type BorderSides = Readonly<
+  Partial<Record<"top" | "right" | "bottom" | "left" | "insideH" | "insideV", string>>
 >;
-type CellMargins = Partial<Record<"top" | "right" | "bottom" | "left", number>>;
+type CellMargins = Readonly<Partial<Record<"top" | "right" | "bottom" | "left", number>>>;
 export type RawRunProperties = Partial<TextStyle> & {
-  fontLatin?: string;
-  fontEastAsia?: string;
-  fontEastAsiaLanguage?: string;
+  readonly fontLatin?: string;
+  readonly fontEastAsia?: string;
+  readonly fontEastAsiaLanguage?: string;
 };
 
 export interface TableStyleProperties {
-  borders: BorderSides;
-  margins: CellMargins;
-  cellShading?: string;
+  readonly borders: BorderSides;
+  readonly margins: CellMargins;
+  readonly cellShading?: string;
+}
+
+interface NumberingProperties {
+  readonly numId?: string;
+  readonly level?: number;
 }
 
 interface Style {
-  basedOn?: string;
-  paragraph: Partial<ParagraphProperties>;
-  run: RawRunProperties;
-  numbering: { numId?: string; level?: number };
+  readonly basedOn?: string;
+  readonly paragraph: Partial<ParagraphProperties>;
+  readonly run: RawRunProperties;
+  readonly numbering: NumberingProperties;
+}
+
+interface TableStyle {
+  readonly basedOn?: string;
+  readonly properties: TableStyleProperties;
 }
 
 export interface StyleSheet {
@@ -36,7 +46,7 @@ export interface StyleSheet {
     direct?: RawRunProperties,
     text?: string,
   ): TextStyle;
-  numbering(styleId?: string): { numId?: string; level?: number };
+  numbering(styleId?: string): NumberingProperties;
   table(styleId?: string): TableStyleProperties;
 }
 
@@ -223,33 +233,41 @@ export const mergeLayers = <T extends object>(
   return merged;
 };
 
-const breakBasedOnCycles = <T extends { basedOn?: string }>(items: Map<string, T>): void => {
+const breakBasedOnCycles = <T extends { basedOn?: string }>(
+  items: ReadonlyMap<string, T>,
+): ReadonlyMap<string, T> => {
+  const cuts = new Set<string>();
   const state = new Map<string, 1 | 2>();
   for (const id of items.keys()) {
     if (state.has(id)) continue;
     const path: string[] = [];
     let current: string | undefined = id;
     while (current) {
-      const item = items.get(current);
-      if (!item) break;
+      if (!items.has(current)) break;
       const itemState = state.get(current);
       if (itemState === 1) {
         const cycleStart = path.indexOf(current);
         if (cycleStart >= 0) {
           const cycle = path.slice(cycleStart);
           const cut = cycle.reduce((larger, value) => (value > larger ? value : larger));
-          const target = items.get(cut);
-          if (target) target.basedOn = undefined;
+          cuts.add(cut);
         }
         break;
       }
       if (itemState === 2) break;
       state.set(current, 1);
       path.push(current);
-      current = item.basedOn;
+      current = items.get(current)?.basedOn;
     }
     for (const node of path) state.set(node, 2);
   }
+  if (!cuts.size) return items;
+  return new Map(
+    Array.from(items, ([id, item]) => [
+      id,
+      cuts.has(id) ? ({ ...item, basedOn: undefined } as T) : item,
+    ]),
+  );
 };
 
 export const parseStyles = (
@@ -258,7 +276,7 @@ export const parseStyles = (
   hooks: { onStyleLookup?: (id: string) => void } = {},
 ): StyleSheet => {
   const styles = new Map<string, Style>();
-  const tableStyles = new Map<string, { basedOn?: string; properties: TableStyleProperties }>();
+  const tableStyles = new Map<string, TableStyle>();
   let defaultTableStyle: string | undefined;
   const defaults = doc && descendants(doc, "docDefaults")[0];
   const defaultParagraph = paragraphProperties(first(first(defaults, "pPrDefault"), "pPr"));
@@ -290,8 +308,8 @@ export const parseStyles = (
       });
     }
   }
-  breakBasedOnCycles(styles);
-  breakBasedOnCycles(tableStyles);
+  const stylesWithoutCycles = breakBasedOnCycles(styles);
+  const tableStylesWithoutCycles = breakBasedOnCycles(tableStyles);
 
   const chainValues = <S, T extends object>(
     lookup: (id: string) => S | undefined,
@@ -339,7 +357,7 @@ export const parseStyles = (
     chainValues<Style, T>(
       (id) => {
         hooks.onStyleLookup?.(id);
-        return styles.get(id);
+        return stylesWithoutCycles.get(id);
       },
       (style) => style.basedOn,
       properties,
@@ -350,15 +368,9 @@ export const parseStyles = (
     ["borders", "borderSpacing"],
   );
   const runChain = styleChain<RawRunProperties>((style) => style.run, []);
-  const numberingChain = styleChain<{ numId?: string; level?: number }>(
-    (style) => style.numbering,
-    [],
-  );
-  const tableChainValues = chainValues<
-    { basedOn?: string; properties: TableStyleProperties },
-    TableStyleProperties
-  >(
-    (id) => tableStyles.get(id),
+  const numberingChain = styleChain<NumberingProperties>((style) => style.numbering, []);
+  const tableChainValues = chainValues<TableStyle, TableStyleProperties>(
+    (id) => tableStylesWithoutCycles.get(id),
     (style) => style.basedOn,
     (style) => style.properties,
     ["borders", "margins"],
@@ -425,15 +437,10 @@ export const parseStyles = (
       );
     },
     numbering(styleId) {
-      return { ...numberingChain(styleId) };
+      return numberingChain(styleId);
     },
     table(styleId) {
-      const table = tableChain(styleId);
-      return {
-        ...table,
-        borders: { ...table.borders },
-        margins: { ...table.margins },
-      };
+      return tableChain(styleId);
     },
   };
 };
