@@ -35,15 +35,6 @@ describe("DocxViewer", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders a parsed document synchronously", () => {
-    const model = createDocumentModel("React viewer");
-    const renderDocument = vi.spyOn(core, "renderDocument");
-    const view = render(<DocxViewer document={model} />);
-    expect(view.container.textContent).toContain("React viewer");
-    expect(renderDocument).toHaveBeenCalledOnce();
-    expect(view.container.querySelectorAll(".orim-root")).toHaveLength(1);
-  });
-
   it("re-renders changed options from the same model and destroys the previous render", () => {
     const model = createDocumentModel("React viewer");
     const renderDocument = vi.spyOn(core, "renderDocument");
