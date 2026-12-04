@@ -86,7 +86,7 @@ const parseSections = (nodes: readonly Element[], context: ParseContext): Parsed
 const sectionDecorations = async (
   opc: OpcPackage,
   source: string,
-  rels: Map<string, Relationship>,
+  rels: ReadonlyMap<string, Relationship>,
   refs: Readonly<Record<string, string>>,
   base: Omit<ParseConfig, "source" | "rels">,
 ): Promise<Partial<SectionProperties>> => {
