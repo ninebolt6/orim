@@ -26,9 +26,11 @@ const run = (command, args, cwd) => {
   }
 };
 
-const measure = (sourceRoot, outputPath) => {
+const measure = (sourceRoot, outputPath, allowMissing = false) => {
   const script = join(sourceRoot, "scripts/size.mjs");
-  run(process.execPath, [script, "--json", outputPath], sourceRoot);
+  const args = [script, "--json", outputPath];
+  if (allowMissing) args.push("--allow-missing");
+  run(process.execPath, args, sourceRoot);
   return JSON.parse(readFileSync(outputPath, "utf8"));
 };
 
@@ -42,7 +44,15 @@ const formatDelta = (base, current) => {
   return `${sign}${formatBytes(Math.abs(delta))} (${sign}${percent.toFixed(1)}%)`;
 };
 
-const baseRef = process.argv[2] ?? "HEAD^";
+const mergeHead = spawnSync("git", ["rev-parse", "--verify", "HEAD^2"], {
+  cwd: root,
+  stdio: "ignore",
+});
+const baseRef = process.argv[2] ?? (mergeHead.status === 0 ? "HEAD^" : null);
+if (!baseRef)
+  throw new Error(
+    "Pass the base ref to compare against, for example: pnpm run size:diff origin/main",
+  );
 const revision = execFileSync("git", ["rev-parse", "--verify", `${baseRef}^{commit}`], {
   cwd: root,
   encoding: "utf8",
@@ -50,7 +60,9 @@ const revision = execFileSync("git", ["rev-parse", "--verify", `${baseRef}^{comm
 
 const workspace = mkdtempSync(join(root, ".size-diff-"));
 try {
-  const current = measure(root, join(workspace, "current.json"));
+  const current = measure(root, join(workspace, "current.json"), true);
+  if (current.length === 0)
+    throw new Error("No current bundle measurements; run pnpm run build first.");
   const baselineRoot = join(workspace, "baseline");
   mkdirSync(baselineRoot);
 
@@ -65,13 +77,16 @@ try {
   run("pnpm", ["--filter", "@orim/core", "build"], baselineRoot);
   run("pnpm", ["--filter", "@orim/react", "build"], baselineRoot);
 
-  const baseline = measure(baselineRoot, join(workspace, "baseline.json"));
+  const baseline = measure(baselineRoot, join(workspace, "baseline.json"), true);
   const baselineSizes = new Map(baseline.map(({ name, bytes }) => [name, bytes]));
+  const currentSizes = new Map(current.map(({ name, bytes }) => [name, bytes]));
   const rows = current.map(({ name, bytes: size }) => {
     const base = baselineSizes.get(name);
-    if (base === undefined) throw new Error(`Missing baseline measurement for ${name}.`);
+    if (base === undefined) return `| ${name} | — | ${formatBytes(size)} | new |`;
     return `| ${name} | ${formatBytes(base)} | ${formatBytes(size)} | ${formatDelta(base, size)} |`;
   });
+  for (const { name, bytes: base } of baseline)
+    if (!currentSizes.has(name)) rows.push(`| ${name} | ${formatBytes(base)} | — | removed |`);
   const report = [
     "## Bundle size report",
     "",

@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
@@ -48,7 +48,7 @@ const measureConsumer = async (name, exports) => {
   return gzip(minified.code);
 };
 
-const measure = async () => {
+const measure = async (allowMissing) => {
   const measurements = [];
   const add = (name, bytes) => {
     measurements.push({ name, bytes });
@@ -60,43 +60,52 @@ const measure = async () => {
     { name: "@orim/react", directory: "packages/react/dist" },
   ]) {
     const directory = resolve(pkg.directory);
-    const files = assets(directory);
-    if (files.length === 0)
-      throw new Error(`No packed JavaScript found in ${directory}; run pnpm run build first.`);
+    const files = existsSync(directory) ? assets(directory) : [];
+    if (files.length === 0) {
+      if (!allowMissing)
+        throw new Error(`No packed JavaScript found in ${directory}; run pnpm run build first.`);
+      continue;
+    }
     add(
       `${pkg.name} dist JS`,
       files.reduce((sum, file) => sum + gzip(readFileSync(file)), 0),
     );
   }
 
-  add(
-    "DOCX consumer bundle",
-    await measureConsumer("DOCX", ["parseDocx", "renderDocument", "renderDocx"]),
-  );
-  add(
-    "XLSX consumer bundle",
-    await measureConsumer("XLSX", ["parseXlsx", "renderWorkbook", "renderXlsx"]),
-  );
-  add(
-    "PPTX consumer bundle",
-    await measureConsumer("PPTX", ["parsePptx", "renderPresentation", "renderPptx"]),
-  );
+  const addConsumer = async (name, exports) => {
+    try {
+      add(name, await measureConsumer(name, exports));
+    } catch (error) {
+      if (
+        !allowMissing ||
+        !(error instanceof Error) ||
+        !error.message.includes("is not exported by")
+      )
+        throw error;
+    }
+  };
+  await addConsumer("DOCX consumer bundle", ["parseDocx", "renderDocument", "renderDocx"]);
+  await addConsumer("XLSX consumer bundle", ["parseXlsx", "renderWorkbook", "renderXlsx"]);
+  await addConsumer("PPTX consumer bundle", ["parsePptx", "renderPresentation", "renderPptx"]);
 
   for (const [name, path] of [
     ["docx.css", "packages/core/dist/docx.css"],
     ["xlsx.css", "packages/core/dist/xlsx.css"],
     ["pptx.css", "packages/core/dist/pptx.css"],
   ]) {
-    add(name, gzip(readFileSync(resolve(path))));
+    const file = resolve(path);
+    if (allowMissing && !existsSync(file)) continue;
+    add(name, gzip(readFileSync(file)));
   }
   return measurements;
 };
 
 const { values } = parseArgs({
   options: {
+    "allow-missing": { type: "boolean" },
     json: { type: "string" },
   },
 });
 
-const measurements = await measure();
+const measurements = await measure(values["allow-missing"]);
 if (values.json) writeFileSync(values.json, `${JSON.stringify(measurements, null, 2)}\n`);
