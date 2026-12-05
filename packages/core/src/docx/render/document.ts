@@ -35,75 +35,23 @@ const PT_TO_PX = 96 / 72;
 const naturalPageWidth = (page: Page, includeComments: boolean): number =>
   (page.properties.width + (includeComments ? COMMENT_LANE_WIDTH_PT : 0)) * PT_TO_PX;
 
-const naturalPageHeight = (page: Page): number => page.properties.height * PT_TO_PX;
-
-type FitWidthPage = { width: number; height: number };
-
-export const chooseFitWidth = (
-  widthWithoutScrollbar: number,
-  scrollbarWidth: number,
-  overflowY: string,
-  viewportHeight: number,
-  fixedHeight: number,
-  pages: readonly FitWidthPage[],
-): number => {
-  const widthWithScrollbar = Math.max(0, widthWithoutScrollbar - scrollbarWidth);
-  const heightAt = (width: number): number =>
-    fixedHeight +
-    pages.reduce((height, page) => {
-      const scale = width > 0 && page.width > width ? width / page.width : 1;
-      return height + page.height * scale;
-    }, 0);
-  if (overflowY === "scroll") return widthWithScrollbar;
-  if (overflowY !== "auto" && overflowY !== "overlay") return widthWithoutScrollbar;
-  return heightAt(widthWithoutScrollbar) <= viewportHeight + 1
-    ? widthWithoutScrollbar
-    : widthWithScrollbar;
-};
-
-let measuredScrollbarWidth: number | undefined;
-const measureScrollbarWidth = (): number => {
-  if (measuredScrollbarWidth !== undefined) return measuredScrollbarWidth;
-  const probe = document.createElement("div");
-  probe.style.cssText =
-    "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
-  document.body.append(probe);
-  measuredScrollbarWidth = probe.offsetWidth - probe.clientWidth;
-  probe.remove();
-  return measuredScrollbarWidth;
-};
+// Scaled content changes height, which can add or remove a vertical scrollbar and feed
+// back into the measured width. Small width increases are therefore treated as scrollbar
+// release rather than a host resize; page updates and viewport/scroller resizes force a fresh measurement.
+const SCROLLBAR_WIDTH_ALLOWANCE_PX = 24;
 
 const isVerticalScrollOverflow = (overflowY: string): boolean =>
   overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
 
 const verticalScrollerFor = (element: HTMLElement): HTMLElement | undefined => {
-  for (let current: HTMLElement | null = element; current; current = current.parentElement) {
+  for (
+    let current: HTMLElement | null = element;
+    current && current !== document.body && current !== document.documentElement;
+    current = current.parentElement
+  ) {
     if (isVerticalScrollOverflow(getComputedStyle(current).overflowY)) return current;
   }
   return undefined;
-};
-
-const scrollbarWidthOf = (element: HTMLElement): number => {
-  const style = getComputedStyle(element);
-  const borderX = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
-  return Math.max(0, element.offsetWidth - element.clientWidth - borderX);
-};
-
-const scrollContentHeight = (element: HTMLElement): number => {
-  const style = getComputedStyle(element);
-  const rect = element.getBoundingClientRect();
-  const borderTop = parseFloat(style.borderTopWidth) || 0;
-  const paddingTop = parseFloat(style.paddingTop) || 0;
-  const paddingBottom = parseFloat(style.paddingBottom) || 0;
-  const contentTop = rect.top + borderTop + paddingTop;
-  let contentBottom = contentTop;
-  for (const child of element.children) {
-    if (!(child instanceof HTMLElement)) continue;
-    const childStyle = getComputedStyle(child);
-    const marginBottom = parseFloat(childStyle.marginBottom) || 0;
-    contentBottom = Math.max(contentBottom, child.getBoundingClientRect().bottom + marginBottom);
-  }
-  return paddingTop + Math.max(0, contentBottom - contentTop) + paddingBottom;
 };
 
 const renderBlock = (
@@ -145,65 +93,65 @@ export const renderDocument = (
     commentReferences,
   };
   let renderedPages: Page[] = [];
+  let scaleWidth: number | undefined;
+  let remeasureFrame: number | undefined;
   const updateScale = (): void => {
     if (!fitToWidth || !root || !renderedPages.length) return;
     const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
     if (!pagesRoot) return;
     const style = getComputedStyle(pagesRoot);
-    const containerStyle = getComputedStyle(container);
     const available =
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const scroller = verticalScrollerFor(container);
-    const scrollerStyle = scroller ? getComputedStyle(scroller) : containerStyle;
-    const currentScrollbarWidth = scroller ? scrollbarWidthOf(scroller) : 0;
-    const widthWithoutScrollbar = available + currentScrollbarWidth;
-    const overflowY = scrollerStyle.overflowY;
-    const scrollbarWidth =
-      overflowY === "auto" || overflowY === "scroll"
-        ? Math.max(currentScrollbarWidth, measureScrollbarWidth())
-        : 0;
-    const rowGap = parseFloat(style.rowGap) || 0;
-    const fixedHeight =
-      parseFloat(style.paddingTop) +
-      parseFloat(style.paddingBottom) +
-      Math.max(0, renderedPages.length - 1) * rowGap +
-      parseFloat(containerStyle.paddingTop) +
-      parseFloat(containerStyle.paddingBottom);
-    let viewportHeight = container.clientHeight;
-    if (scroller && scroller !== container) {
-      const heightOutsideViewer = Math.max(
-        0,
-        scrollContentHeight(scroller) - container.getBoundingClientRect().height,
-      );
-      viewportHeight = scroller.clientHeight - heightOutsideViewer;
+    if (
+      scaleWidth === undefined ||
+      available < scaleWidth - 0.5 ||
+      available > scaleWidth + SCROLLBAR_WIDTH_ALLOWANCE_PX
+    ) {
+      scaleWidth = available;
     }
-    const width = chooseFitWidth(
-      widthWithoutScrollbar,
-      scrollbarWidth,
-      overflowY,
-      viewportHeight,
-      fixedHeight,
-      renderedPages.map((page) => ({
-        width: naturalPageWidth(page, context.comments),
-        height: naturalPageHeight(page),
-      })),
-    );
     for (const page of renderedPages) {
       const naturalWidth = naturalPageWidth(page, context.comments);
-      const scale = width > 0 && naturalWidth > width ? width / naturalWidth : 1;
+      const scale = scaleWidth > 0 && naturalWidth > scaleWidth ? scaleWidth / naturalWidth : 1;
       page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
     }
   };
+  const remeasureScaleWidth = (): void => {
+    if (!fitToWidth) return;
+    if (remeasureFrame !== undefined) cancelAnimationFrame(remeasureFrame);
+    remeasureFrame = requestAnimationFrame(() => {
+      remeasureFrame = undefined;
+      scaleWidth = undefined;
+      updateScale();
+    });
+  };
+  const verticalScroller = fitToWidth ? verticalScrollerFor(container) : undefined;
+  let scrollerHeight = verticalScroller?.getBoundingClientRect().height;
   const resizeObserver =
     fitToWidth && typeof ResizeObserver !== "undefined"
-      ? new ResizeObserver(() => updateScale())
+      ? new ResizeObserver(() => {
+          const height = verticalScroller?.getBoundingClientRect().height;
+          if (
+            verticalScroller &&
+            scrollerHeight !== undefined &&
+            height !== undefined &&
+            Math.abs(height - scrollerHeight) > 0.5
+          ) {
+            scrollerHeight = height;
+            remeasureScaleWidth();
+            return;
+          }
+          scrollerHeight = height;
+          updateScale();
+        })
       : undefined;
   resizeObserver?.observe(container);
-  const verticalScroller = verticalScrollerFor(container);
   if (verticalScroller && verticalScroller !== container) resizeObserver?.observe(verticalScroller);
+  if (fitToWidth) window.addEventListener("resize", remeasureScaleWidth);
   const lease = acquireContainerLease(container, () => {
     cancelled = true;
     resizeObserver?.disconnect();
+    if (remeasureFrame !== undefined) cancelAnimationFrame(remeasureFrame);
+    if (fitToWidth) window.removeEventListener("resize", remeasureScaleWidth);
     removeCommentListeners();
     if (root?.parentElement === container) container.replaceChildren();
     objectUrls.revoke();
@@ -241,8 +189,10 @@ export const renderDocument = (
           commentBalloons,
           root!,
         );
+      const hadRenderedPages = renderedPages.length > 0;
       renderedPages = pages;
       updateScale();
+      if (hadRenderedPages) remeasureScaleWidth();
     };
     container.replaceChildren(root);
     draw();

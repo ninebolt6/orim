@@ -354,10 +354,12 @@ describe("sample DOCX in Chromium", () => {
           .querySelector<HTMLElement>(".orim-page-wrap")!
           .style.getPropertyValue("--orim-fit-scale"),
       );
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const markupScale = scale();
     const scrollbarWidth = container.offsetWidth - container.clientWidth;
 
     rendered.update({ changes: "final" });
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const finalScale = scale();
     await new Promise((resolve) => setTimeout(resolve, 50));
 
@@ -365,6 +367,82 @@ describe("sample DOCX in Chromium", () => {
     if (scrollbarWidth > 0) expect(finalScale).toBeGreaterThan(markupScale);
     else expect(finalScale).toBeCloseTo(markupScale, 5);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("keeps a stable scale with page scrolling", async () => {
+    const container = createContainer();
+    container.style.width = "100%";
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+    document.body.append(probe);
+    const classicScrollbarWidth = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+
+    const pagesPadding = 48;
+    const viewportScrollbarWidth = Math.max(
+      0,
+      window.innerWidth - document.documentElement.clientWidth,
+    );
+    const fullWidth = container.clientWidth - pagesPadding + viewportScrollbarWidth;
+    const naturalWidth = fullWidth * 1.2;
+    const fullScale = fullWidth / naturalWidth;
+    const heightOutsideViewer =
+      container.getBoundingClientRect().top +
+      window.scrollY +
+      (parseFloat(getComputedStyle(document.body).marginBottom) || 0);
+    const viewportCapacity = window.innerHeight - heightOutsideViewer;
+    const naturalHeight = Math.max(100, (viewportCapacity + 4 - pagesPadding) / fullScale);
+    const dynamicPageDocument: DocxDocument = {
+      sections: [
+        {
+          properties: {
+            width: (naturalWidth * 72) / 96,
+            height: (naturalHeight * 72) / 96,
+            orientation: "portrait",
+            margins: { top: 48, right: 48, bottom: 48, left: 48, header: 20, footer: 20 },
+          },
+          blocks: [
+            {
+              type: "paragraph",
+              properties: {},
+              runs: [{ type: "text", text: "A page sized to the viewport scrolling threshold." }],
+            },
+          ],
+        },
+      ],
+      comments: [],
+      imageParts: {},
+    };
+
+    const rendered = renderDocument(dynamicPageDocument, container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const scale = () =>
+      Number.parseFloat(
+        container
+          .querySelector<HTMLElement>(".orim-page-wrap")!
+          .style.getPropertyValue("--orim-fit-scale"),
+      );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const samples = [scale()];
+    for (let index = 0; index < 10; index++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      samples.push(scale());
+    }
+
+    expect(new Set(samples).size).toBe(1);
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    expect(scale()).toBeCloseTo((available - classicScrollbarWidth) / naturalWidth, 3);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth + 1,
+    );
     rendered.destroy();
     container.remove();
   });
@@ -388,6 +466,7 @@ describe("sample DOCX in Chromium", () => {
           .querySelector<HTMLElement>(".orim-page-wrap")!
           .style.getPropertyValue("--orim-fit-scale"),
       );
+    await new Promise((resolve) => setTimeout(resolve, 100));
     const samples = [scale()];
     for (let index = 0; index < 10; index++) {
       await new Promise((resolve) => setTimeout(resolve, 20));
@@ -411,7 +490,7 @@ describe("sample DOCX in Chromium", () => {
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
     if (classicScrollbarWidth > 0) {
       outer.style.height = "580px";
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await new Promise((resolve) => setTimeout(resolve, 100));
       expect(scale()).toBeCloseTo(available / naturalWidth, 3);
     }
     rendered.destroy();
