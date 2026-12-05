@@ -38,6 +38,33 @@ const singlePageDocument = (): DocxDocument => ({
   imageParts: {},
 });
 
+const twoShortPageDocument = (): DocxDocument => {
+  const paragraph = (text: string, pageBreakBefore = false) => ({
+    type: "paragraph" as const,
+    properties: pageBreakBefore ? { pageBreakBefore: true } : {},
+    runs: [{ type: "text" as const, text }],
+  });
+  return {
+    sections: [
+      {
+        properties: {
+          width: 595,
+          height: 400,
+          orientation: "portrait",
+          margins: { top: 30, right: 30, bottom: 30, left: 30, header: 10, footer: 10 },
+        },
+        blocks: [
+          ...Array.from({ length: 10 }, () => paragraph("page one fill ".repeat(12))),
+          paragraph("page two fill ".repeat(12), true),
+          ...Array.from({ length: 9 }, () => paragraph("page two fill ".repeat(12))),
+        ],
+      },
+    ],
+    comments: [],
+    imageParts: {},
+  };
+};
+
 const deletedParagraphDocument = (): DocxDocument => ({
   sections: [
     {
@@ -340,6 +367,55 @@ describe("sample DOCX in Chromium", () => {
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
     rendered.destroy();
     container.remove();
+  });
+
+  it("keeps a stable scale inside an outer scroller", async () => {
+    const outer = createContainer();
+    outer.style.width = "420px";
+    outer.style.height = "560px";
+    outer.style.boxSizing = "border-box";
+    outer.style.overflowY = "auto";
+    const container = document.createElement("div");
+    container.style.width = "100%";
+    outer.append(container);
+    const rendered = renderDocument(twoShortPageDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const scale = () =>
+      Number.parseFloat(
+        container
+          .querySelector<HTMLElement>(".orim-page-wrap")!
+          .style.getPropertyValue("--orim-fit-scale"),
+      );
+    const samples = [scale()];
+    for (let index = 0; index < 10; index++) {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      samples.push(scale());
+    }
+
+    expect(new Set(samples).size).toBe(1);
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const naturalWidth = (595 * 96) / 72;
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+    document.body.append(probe);
+    const classicScrollbarWidth = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+    const expectedWidth = available - classicScrollbarWidth;
+    expect(scale()).toBeCloseTo(expectedWidth / naturalWidth, 3);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
+    if (classicScrollbarWidth > 0) {
+      outer.style.height = "580px";
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(scale()).toBeCloseTo(available / naturalWidth, 3);
+    }
+    rendered.destroy();
+    outer.remove();
   });
 
   it("includes the comment lane when fitting pages to the container width", () => {

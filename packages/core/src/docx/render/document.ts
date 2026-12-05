@@ -73,6 +73,39 @@ const measureScrollbarWidth = (): number => {
   return measuredScrollbarWidth;
 };
 
+const isVerticalScrollOverflow = (overflowY: string): boolean =>
+  overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
+
+const verticalScrollerFor = (element: HTMLElement): HTMLElement | undefined => {
+  for (let current: HTMLElement | null = element; current; current = current.parentElement) {
+    if (isVerticalScrollOverflow(getComputedStyle(current).overflowY)) return current;
+  }
+  return undefined;
+};
+
+const scrollbarWidthOf = (element: HTMLElement): number => {
+  const style = getComputedStyle(element);
+  const borderX = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+  return Math.max(0, element.offsetWidth - element.clientWidth - borderX);
+};
+
+const scrollContentHeight = (element: HTMLElement): number => {
+  const style = getComputedStyle(element);
+  const rect = element.getBoundingClientRect();
+  const borderTop = parseFloat(style.borderTopWidth) || 0;
+  const paddingTop = parseFloat(style.paddingTop) || 0;
+  const paddingBottom = parseFloat(style.paddingBottom) || 0;
+  const contentTop = rect.top + borderTop + paddingTop;
+  let contentBottom = contentTop;
+  for (const child of element.children) {
+    if (!(child instanceof HTMLElement)) continue;
+    const childStyle = getComputedStyle(child);
+    const marginBottom = parseFloat(childStyle.marginBottom) || 0;
+    contentBottom = Math.max(contentBottom, child.getBoundingClientRect().bottom + marginBottom);
+  }
+  return paddingTop + Math.max(0, contentBottom - contentTop) + paddingBottom;
+};
+
 const renderBlock = (
   block: Block,
   context: RenderContext,
@@ -120,14 +153,11 @@ export const renderDocument = (
     const containerStyle = getComputedStyle(container);
     const available =
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const borderX =
-      parseFloat(containerStyle.borderLeftWidth) + parseFloat(containerStyle.borderRightWidth);
-    const currentScrollbarWidth = Math.max(
-      0,
-      container.offsetWidth - container.clientWidth - borderX,
-    );
+    const scroller = verticalScrollerFor(container);
+    const scrollerStyle = scroller ? getComputedStyle(scroller) : containerStyle;
+    const currentScrollbarWidth = scroller ? scrollbarWidthOf(scroller) : 0;
     const widthWithoutScrollbar = available + currentScrollbarWidth;
-    const overflowY = containerStyle.overflowY;
+    const overflowY = scrollerStyle.overflowY;
     const scrollbarWidth =
       overflowY === "auto" || overflowY === "scroll"
         ? Math.max(currentScrollbarWidth, measureScrollbarWidth())
@@ -139,11 +169,19 @@ export const renderDocument = (
       Math.max(0, renderedPages.length - 1) * rowGap +
       parseFloat(containerStyle.paddingTop) +
       parseFloat(containerStyle.paddingBottom);
+    let viewportHeight = container.clientHeight;
+    if (scroller && scroller !== container) {
+      const heightOutsideViewer = Math.max(
+        0,
+        scrollContentHeight(scroller) - container.getBoundingClientRect().height,
+      );
+      viewportHeight = scroller.clientHeight - heightOutsideViewer;
+    }
     const width = chooseFitWidth(
       widthWithoutScrollbar,
       scrollbarWidth,
       overflowY,
-      container.clientHeight,
+      viewportHeight,
       fixedHeight,
       renderedPages.map((page) => ({
         width: naturalPageWidth(page, context.comments),
@@ -161,6 +199,8 @@ export const renderDocument = (
       ? new ResizeObserver(() => updateScale())
       : undefined;
   resizeObserver?.observe(container);
+  const verticalScroller = verticalScrollerFor(container);
+  if (verticalScroller && verticalScroller !== container) resizeObserver?.observe(verticalScroller);
   const lease = acquireContainerLease(container, () => {
     cancelled = true;
     resizeObserver?.disconnect();
