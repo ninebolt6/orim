@@ -35,11 +35,10 @@ const PT_TO_PX = 96 / 72;
 const naturalPageWidth = (page: Page, includeComments: boolean): number =>
   (page.properties.width + (includeComments ? COMMENT_LANE_WIDTH_PT : 0)) * PT_TO_PX;
 
-// A width increase can be either a real host resize or the release of a vertical
-// scrollbar. Try it once; if the larger scale quickly brings the scrollbar (and the
-// narrower width) back, ignore that width until the document is repaginated.
-const PROBE_FAILURE_WINDOW_MS = 100;
-const WIDTH_MATCH_TOLERANCE_PX = 1;
+// Width can depend on a vertical scrollbar while the scaled height controls whether
+// that scrollbar exists. Test wider measurements synchronously and keep the narrower
+// width when expansion immediately brings the scrollbar back; the probe is reverted
+// in the same task, before anything can paint or oscillate.
 
 const isVerticalScrollOverflow = (overflowY: string): boolean =>
   overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
@@ -96,46 +95,31 @@ export const renderDocument = (
   let renderedPages: Page[] = [];
   let scaleWidth: number | undefined;
   let scaleUpdateFrame: number | undefined;
-  let lastScaleChangeAt = 0;
-  let blockedWidths: number[] = [];
-  let pendingProbe: { width: number; expiresAt: number } | undefined;
-  const isBlockedWidth = (width: number): boolean =>
-    blockedWidths.some((blocked) => Math.abs(blocked - width) <= WIDTH_MATCH_TOLERANCE_PX);
-  const resetWidthProbes = (): void => {
-    blockedWidths = [];
-    pendingProbe = undefined;
-  };
   const updateScale = (): void => {
     if (!fitToWidth || !root || !renderedPages.length) return;
     const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
     if (!pagesRoot) return;
     const style = getComputedStyle(pagesRoot);
-    const available =
+    const measureAvailable = (): number =>
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    if (scaleWidth === undefined) {
-      scaleWidth = available;
-      lastScaleChangeAt = performance.now();
-    } else if (available < scaleWidth - 0.5) {
-      const now = performance.now();
-      if (pendingProbe && now <= pendingProbe.expiresAt && !isBlockedWidth(pendingProbe.width)) {
-        blockedWidths.push(pendingProbe.width);
+    const applyScaleWidth = (): void => {
+      if (scaleWidth === undefined) return;
+      for (const page of renderedPages) {
+        const naturalWidth = naturalPageWidth(page, context.comments);
+        const scale = scaleWidth > 0 && naturalWidth > scaleWidth ? scaleWidth / naturalWidth : 1;
+        page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
       }
-      pendingProbe = undefined;
+    };
+    const available = measureAvailable();
+    if (scaleWidth === undefined || available < scaleWidth - 0.5) {
       scaleWidth = available;
-      lastScaleChangeAt = performance.now();
-    } else if (available > scaleWidth + 0.5 && !isBlockedWidth(available)) {
+    } else if (available > scaleWidth + 0.5) {
       scaleWidth = available;
-      lastScaleChangeAt = performance.now();
-      pendingProbe = {
-        width: available,
-        expiresAt: performance.now() + PROBE_FAILURE_WINDOW_MS,
-      };
+      applyScaleWidth();
+      const probedAvailable = measureAvailable();
+      if (probedAvailable < available - 0.5) scaleWidth = probedAvailable;
     }
-    for (const page of renderedPages) {
-      const naturalWidth = naturalPageWidth(page, context.comments);
-      const scale = scaleWidth > 0 && naturalWidth > scaleWidth ? scaleWidth / naturalWidth : 1;
-      page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
-    }
+    applyScaleWidth();
   };
   const scheduleScaleUpdate = (): void => {
     if (!fitToWidth || scaleUpdateFrame !== undefined) return;
@@ -144,36 +128,19 @@ export const renderDocument = (
       updateScale();
     });
   };
-  const reevaluateFitWidth = (): void => {
-    resetWidthProbes();
-    scheduleScaleUpdate();
-  };
   const verticalScroller = fitToWidth ? verticalScrollerFor(container) : undefined;
-  let scrollerHeight = verticalScroller?.getBoundingClientRect().height;
   const resizeObserver =
     fitToWidth && typeof ResizeObserver !== "undefined"
-      ? new ResizeObserver(() => {
-          const height = verticalScroller?.getBoundingClientRect().height;
-          const heightChanged =
-            height !== undefined &&
-            scrollerHeight !== undefined &&
-            Math.abs(height - scrollerHeight) > 0.5;
-          scrollerHeight = height;
-          if (heightChanged && performance.now() - lastScaleChangeAt > PROBE_FAILURE_WINDOW_MS) {
-            reevaluateFitWidth();
-            return;
-          }
-          scheduleScaleUpdate();
-        })
+      ? new ResizeObserver(() => scheduleScaleUpdate())
       : undefined;
   resizeObserver?.observe(container);
   if (verticalScroller && verticalScroller !== container) resizeObserver?.observe(verticalScroller);
-  if (fitToWidth) window.addEventListener("resize", reevaluateFitWidth);
+  if (fitToWidth) window.addEventListener("resize", scheduleScaleUpdate);
   const lease = acquireContainerLease(container, () => {
     cancelled = true;
     resizeObserver?.disconnect();
     if (scaleUpdateFrame !== undefined) cancelAnimationFrame(scaleUpdateFrame);
-    if (fitToWidth) window.removeEventListener("resize", reevaluateFitWidth);
+    if (fitToWidth) window.removeEventListener("resize", scheduleScaleUpdate);
     removeCommentListeners();
     if (root?.parentElement === container) container.replaceChildren();
     objectUrls.revoke();
@@ -211,11 +178,11 @@ export const renderDocument = (
           commentBalloons,
           root!,
         );
-      if (renderedPages.length > 0) resetWidthProbes();
       renderedPages = pages;
       updateScale();
     };
     container.replaceChildren(root);
+    resizeObserver?.observe(root);
     draw();
     return {
       document: doc,

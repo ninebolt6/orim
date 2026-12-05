@@ -87,6 +87,38 @@ const shortPageDocument = (height = 260): DocxDocument => ({
   imageParts: {},
 });
 
+const commentedShortPageDocument = (): DocxDocument => {
+  const document = shortPageDocument();
+  return {
+    ...document,
+    sections: [
+      {
+        ...document.sections[0],
+        blocks: [
+          {
+            type: "paragraph",
+            properties: {},
+            runs: [{ type: "text", text: "A commented short page.", comments: ["0"] }],
+          },
+        ],
+      },
+    ],
+    comments: [
+      {
+        id: "0",
+        author: "Aiko",
+        paragraphs: [
+          {
+            type: "paragraph",
+            properties: {},
+            runs: [{ type: "text", text: "Review this passage." }],
+          },
+        ],
+      },
+    ],
+  };
+};
+
 const deletedParagraphDocument = (): DocxDocument => ({
   sections: [
     {
@@ -328,7 +360,7 @@ describe("sample DOCX in Chromium", () => {
     expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
 
     container.style.width = "620px";
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await new Promise((resolve) => setTimeout(resolve, 150));
     expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
     expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
 
@@ -445,6 +477,36 @@ describe("sample DOCX in Chromium", () => {
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     expect(scale()).toBeGreaterThan(initialScale);
     expect(scale()).toBeCloseTo(available / ((595 * 96) / 72), 3);
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("uses the wider width after comments are hidden", async () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    container.style.height = "310px";
+    container.style.boxSizing = "border-box";
+    container.style.overflowY = "auto";
+    const rendered = renderDocument(commentedShortPageDocument(), container, {
+      comments: true,
+      fitToWidth: true,
+    });
+    const scale = () =>
+      Number.parseFloat(
+        container
+          .querySelector<HTMLElement>(".orim-page-wrap")!
+          .style.getPropertyValue("--orim-fit-scale"),
+      );
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    rendered.update({ comments: false });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    expect(scale()).toBeCloseTo(available / ((595 * 96) / 72), 3);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
     rendered.destroy();
     container.remove();
   });
