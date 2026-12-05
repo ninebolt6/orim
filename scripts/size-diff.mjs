@@ -1,5 +1,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { appendFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  appendFileSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -20,7 +27,8 @@ const run = (command, args, cwd) => {
 };
 
 const measure = (sourceRoot, outputPath) => {
-  run(process.execPath, [sizeScript, "--root", sourceRoot, "--json", outputPath], root);
+  const script = join(sourceRoot, "scripts/size.mjs");
+  run(process.execPath, [script, "--root", sourceRoot, "--json", outputPath], root);
   return JSON.parse(readFileSync(outputPath, "utf8"));
 };
 
@@ -51,6 +59,7 @@ try {
     maxBuffer: 64 * 1024 * 1024,
   });
   execFileSync("tar", ["-x", "-C", baselineRoot], { input: archive });
+  copyFileSync(sizeScript, join(baselineRoot, "scripts/size.mjs"));
 
   run("pnpm", ["install", "--frozen-lockfile"], baselineRoot);
   run("pnpm", ["--filter", "@orim/core", "build"], baselineRoot);
