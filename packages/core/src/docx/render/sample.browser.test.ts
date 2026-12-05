@@ -65,6 +65,28 @@ const twoShortPageDocument = (): DocxDocument => {
   };
 };
 
+const shortPageDocument = (height = 260): DocxDocument => ({
+  sections: [
+    {
+      properties: {
+        width: 595,
+        height,
+        orientation: "portrait",
+        margins: { top: 30, right: 30, bottom: 30, left: 30, header: 10, footer: 10 },
+      },
+      blocks: [
+        {
+          type: "paragraph",
+          properties: {},
+          runs: [{ type: "text", text: "A short page that scales with its container." }],
+        },
+      ],
+    },
+  ],
+  comments: [],
+  imageParts: {},
+});
+
 const deletedParagraphDocument = (): DocxDocument => ({
   sections: [
     {
@@ -366,6 +388,114 @@ describe("sample DOCX in Chromium", () => {
     expect(scale()).toBeCloseTo(finalScale, 5);
     if (scrollbarWidth > 0) expect(finalScale).toBeGreaterThan(markupScale);
     else expect(finalScale).toBeCloseTo(markupScale, 5);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("expands the initial scale when the wider width fits", async () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    container.style.height = "310px";
+    container.style.boxSizing = "border-box";
+    container.style.overflowY = "auto";
+    const rendered = renderDocument(shortPageDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const scale = () =>
+      Number.parseFloat(
+        container
+          .querySelector<HTMLElement>(".orim-page-wrap")!
+          .style.getPropertyValue("--orim-fit-scale"),
+      );
+    await new Promise((resolve) => setTimeout(resolve, 250));
+
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    expect(scale()).toBeCloseTo(available / ((595 * 96) / 72), 3);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("follows small host width increases", async () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    const rendered = renderDocument(shortPageDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const scale = () =>
+      Number.parseFloat(
+        container
+          .querySelector<HTMLElement>(".orim-page-wrap")!
+          .style.getPropertyValue("--orim-fit-scale"),
+      );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const initialScale = scale();
+
+    container.style.width = "440px";
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    expect(scale()).toBeGreaterThan(initialScale);
+    expect(scale()).toBeCloseTo(available / ((595 * 96) / 72), 3);
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("settles after one width probe in max-height embeds", async () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    container.style.maxHeight = "310px";
+    container.style.boxSizing = "border-box";
+    container.style.overflowY = "auto";
+    const rendered = renderDocument(shortPageDocument(430), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const scale = () =>
+      Number.parseFloat(
+        container
+          .querySelector<HTMLElement>(".orim-page-wrap")!
+          .style.getPropertyValue("--orim-fit-scale"),
+      );
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    const changes: string[] = [];
+    let lastScale = scale();
+    const mutationObserver = new MutationObserver(() => {
+      const nextScale = scale();
+      if (nextScale !== lastScale) {
+        changes.push(`${lastScale}:${nextScale}`);
+        lastScale = nextScale;
+      }
+    });
+    mutationObserver.observe(container, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["style"],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    mutationObserver.disconnect();
+
+    expect(changes).toEqual([]);
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+    document.body.append(probe);
+    const classicScrollbarWidth = probe.offsetWidth - probe.clientWidth;
+    probe.remove();
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const naturalWidth = (595 * 96) / 72;
+    expect(scale()).toBeCloseTo((available - classicScrollbarWidth) / naturalWidth, 3);
     expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
     rendered.destroy();
     container.remove();
