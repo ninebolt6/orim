@@ -248,7 +248,7 @@ describe("sample DOCX in Chromium", () => {
       return pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     };
     const naturalWidth = (595 * 96) / 72;
-    const scale = () => Number.parseFloat(pagesRoot.style.getPropertyValue("--orim-fit-scale"));
+    const scale = () => Number.parseFloat(wrapper.style.getPropertyValue("--orim-fit-scale"));
     expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
     expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
 
@@ -257,6 +257,30 @@ describe("sample DOCX in Chromium", () => {
     expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
     expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
 
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("scales mixed-orientation pages by their own width", async () => {
+    const container = createContainer();
+    container.style.width = "620px";
+    const rendered = renderDocument(await sampleDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const wrappers = Array.from(container.querySelectorAll<HTMLElement>(".orim-page-wrap"));
+    const portrait = wrappers[0];
+    const landscape = wrappers.at(-1)!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const scaleOf = (wrapper: HTMLElement) =>
+      Number.parseFloat(wrapper.style.getPropertyValue("--orim-fit-scale"));
+
+    expect(Math.abs(portrait.getBoundingClientRect().width - available)).toBeLessThan(1);
+    expect(Math.abs(landscape.getBoundingClientRect().width - available)).toBeLessThan(1);
+    expect(scaleOf(portrait)).toBeGreaterThan(scaleOf(landscape));
     rendered.destroy();
     container.remove();
   });

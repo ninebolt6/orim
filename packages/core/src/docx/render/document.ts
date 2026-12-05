@@ -16,7 +16,7 @@ export type ChangesMode = "markup" | "final" | "original";
 export interface RenderDocumentOptions {
   changes?: ChangesMode;
   comments?: boolean;
-  /** Scale pages down when the document is wider than its container. */
+  /** Scale each page down when it is wider than its container. */
   fitToWidth?: boolean;
 }
 
@@ -75,21 +75,17 @@ export const renderDocument = (
   };
   let renderedPages: Page[] = [];
   const updateScale = (): void => {
-    if (!root || !renderedPages.length) return;
+    if (!fitToWidth || !root || !renderedPages.length) return;
     const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
     if (!pagesRoot) return;
-    let scale = 1;
-    if (fitToWidth) {
-      const style = getComputedStyle(pagesRoot);
-      const available =
-        pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const widest = renderedPages.reduce(
-        (width, page) => Math.max(width, naturalPageWidth(page, context.comments)),
-        0,
-      );
-      if (available > 0 && widest > available) scale = available / widest;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    for (const page of renderedPages) {
+      const naturalWidth = naturalPageWidth(page, context.comments);
+      const scale = available > 0 && naturalWidth > available ? available / naturalWidth : 1;
+      page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
     }
-    pagesRoot.style.setProperty("--orim-fit-scale", `${scale}`);
   };
   const resizeObserver =
     fitToWidth && typeof ResizeObserver !== "undefined"

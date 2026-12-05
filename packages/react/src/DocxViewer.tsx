@@ -7,7 +7,7 @@ export interface DocxViewerProps extends HTMLAttributes<HTMLDivElement> {
   document: DocxDocument | null | undefined;
   changes?: ChangesMode;
   comments?: boolean;
-  /** Scale pages down when the document is wider than its container. */
+  /** Scale each page down when it is wider than its container. */
   fitToWidth?: boolean;
 }
 
