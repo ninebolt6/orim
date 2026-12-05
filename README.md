@@ -223,7 +223,7 @@ pnpm install
 pnpm exec vp check
 pnpm exec vp test
 pnpm run build
-pnpm run size
+pnpm run size:diff origin/main
 pnpm --filter @orim/demo dev
 pnpm run fixtures
 ```
