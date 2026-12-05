@@ -35,6 +35,44 @@ const PT_TO_PX = 96 / 72;
 const naturalPageWidth = (page: Page, includeComments: boolean): number =>
   (page.properties.width + (includeComments ? COMMENT_LANE_WIDTH_PT : 0)) * PT_TO_PX;
 
+const naturalPageHeight = (page: Page): number => page.properties.height * PT_TO_PX;
+
+type FitWidthPage = { width: number; height: number };
+
+export const chooseFitWidth = (
+  widthWithoutScrollbar: number,
+  scrollbarWidth: number,
+  overflowY: string,
+  viewportHeight: number,
+  fixedHeight: number,
+  pages: readonly FitWidthPage[],
+): number => {
+  const widthWithScrollbar = Math.max(0, widthWithoutScrollbar - scrollbarWidth);
+  const heightAt = (width: number): number =>
+    fixedHeight +
+    pages.reduce((height, page) => {
+      const scale = width > 0 && page.width > width ? width / page.width : 1;
+      return height + page.height * scale;
+    }, 0);
+  if (overflowY === "scroll") return widthWithScrollbar;
+  if (overflowY !== "auto" && overflowY !== "overlay") return widthWithoutScrollbar;
+  return heightAt(widthWithoutScrollbar) <= viewportHeight + 1
+    ? widthWithoutScrollbar
+    : widthWithScrollbar;
+};
+
+let measuredScrollbarWidth: number | undefined;
+const measureScrollbarWidth = (): number => {
+  if (measuredScrollbarWidth !== undefined) return measuredScrollbarWidth;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+  document.body.append(probe);
+  measuredScrollbarWidth = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  return measuredScrollbarWidth;
+};
+
 const renderBlock = (
   block: Block,
   context: RenderContext,
@@ -74,32 +112,47 @@ export const renderDocument = (
     commentReferences,
   };
   let renderedPages: Page[] = [];
-  let scaleWidth: number | undefined;
-  let measuredOuterWidth: number | undefined;
   const updateScale = (): void => {
     if (!fitToWidth || !root || !renderedPages.length) return;
     const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
     if (!pagesRoot) return;
     const style = getComputedStyle(pagesRoot);
+    const containerStyle = getComputedStyle(container);
     const available =
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const outerWidth = container.getBoundingClientRect().width;
-    const outerWidthChanged =
-      measuredOuterWidth === undefined || Math.abs(outerWidth - measuredOuterWidth) > 0.5;
-    // A vertical scrollbar changes the inner width without changing the border box.
-    // Accept that shrink, but ignore the matching expansion so scrollable embeds do not oscillate.
-    if (
-      scaleWidth === undefined ||
-      scaleWidth <= 0 ||
-      outerWidthChanged ||
-      available < scaleWidth - 0.5
-    ) {
-      scaleWidth = available;
-      measuredOuterWidth = outerWidth;
-    }
+    const borderX =
+      parseFloat(containerStyle.borderLeftWidth) + parseFloat(containerStyle.borderRightWidth);
+    const currentScrollbarWidth = Math.max(
+      0,
+      container.offsetWidth - container.clientWidth - borderX,
+    );
+    const widthWithoutScrollbar = available + currentScrollbarWidth;
+    const overflowY = containerStyle.overflowY;
+    const scrollbarWidth =
+      overflowY === "auto" || overflowY === "scroll"
+        ? Math.max(currentScrollbarWidth, measureScrollbarWidth())
+        : 0;
+    const rowGap = parseFloat(style.rowGap) || 0;
+    const fixedHeight =
+      parseFloat(style.paddingTop) +
+      parseFloat(style.paddingBottom) +
+      Math.max(0, renderedPages.length - 1) * rowGap +
+      parseFloat(containerStyle.paddingTop) +
+      parseFloat(containerStyle.paddingBottom);
+    const width = chooseFitWidth(
+      widthWithoutScrollbar,
+      scrollbarWidth,
+      overflowY,
+      container.clientHeight,
+      fixedHeight,
+      renderedPages.map((page) => ({
+        width: naturalPageWidth(page, context.comments),
+        height: naturalPageHeight(page),
+      })),
+    );
     for (const page of renderedPages) {
       const naturalWidth = naturalPageWidth(page, context.comments);
-      const scale = scaleWidth > 0 && naturalWidth > scaleWidth ? scaleWidth / naturalWidth : 1;
+      const scale = width > 0 && naturalWidth > width ? width / naturalWidth : 1;
       page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
     }
   };
@@ -149,8 +202,6 @@ export const renderDocument = (
           root!,
         );
       renderedPages = pages;
-      // Repagination can change whether the vertical scrollbar is needed, so remeasure the width baseline.
-      scaleWidth = undefined;
       updateScale();
     };
     container.replaceChildren(root);

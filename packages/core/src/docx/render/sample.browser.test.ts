@@ -38,6 +38,32 @@ const singlePageDocument = (): DocxDocument => ({
   imageParts: {},
 });
 
+const deletedParagraphDocument = (): DocxDocument => ({
+  sections: [
+    {
+      properties: {
+        width: 595,
+        height: 260,
+        orientation: "portrait",
+        margins: { top: 30, right: 30, bottom: 30, left: 30, header: 10, footer: 10 },
+      },
+      blocks: Array.from({ length: 20 }, () => ({
+        type: "paragraph" as const,
+        properties: { change: { kind: "del" as const, author: "Aiko", date: "" } },
+        runs: [
+          {
+            type: "text" as const,
+            text: "deleted text ".repeat(8),
+            change: { kind: "del" as const, author: "Aiko", date: "" },
+          },
+        ],
+      })),
+    },
+  ],
+  comments: [],
+  imageParts: {},
+});
+
 const deletedTextDocument = (): DocxDocument => {
   return {
     sections: [
@@ -285,40 +311,13 @@ describe("sample DOCX in Chromium", () => {
     container.remove();
   });
 
-  it("keeps a stable scale when the scrollbar changes the inner width", async () => {
+  it("uses a stable scrollbar-independent width in fixed-height embeds", async () => {
     const container = createContainer();
-    container.style.boxSizing = "border-box";
     container.style.width = "420px";
-    container.style.height = "560px";
-    container.style.overflowY = "auto";
-    const rendered = renderDocument(await sampleDocument(), container, {
-      comments: false,
-      fitToWidth: true,
-    });
-    const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
-    const scale = () => Number.parseFloat(wrapper.style.getPropertyValue("--orim-fit-scale"));
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const initialScale = scale();
-
-    container.style.paddingRight = "15px";
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const narrowScale = scale();
-    expect(narrowScale).toBeLessThan(initialScale);
-
-    container.style.paddingRight = "0px";
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(scale()).toBeCloseTo(narrowScale, 5);
-    rendered.destroy();
-    container.remove();
-  });
-
-  it("remeasures width when rendered content changes", async () => {
-    const container = createContainer();
+    container.style.height = "310px";
     container.style.boxSizing = "border-box";
-    container.style.width = "420px";
-    container.style.height = "560px";
     container.style.overflowY = "auto";
-    const rendered = renderDocument(deletedTextDocument(), container, {
+    const rendered = renderDocument(deletedParagraphDocument(), container, {
       comments: false,
       fitToWidth: true,
     });
@@ -328,17 +327,17 @@ describe("sample DOCX in Chromium", () => {
           .querySelector<HTMLElement>(".orim-page-wrap")!
           .style.getPropertyValue("--orim-fit-scale"),
       );
-    await new Promise((resolve) => setTimeout(resolve, 50));
-
-    container.style.paddingRight = "15px";
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    const narrowScale = scale();
-    container.style.paddingRight = "0px";
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(scale()).toBeCloseTo(narrowScale, 5);
+    const markupScale = scale();
+    const scrollbarWidth = container.offsetWidth - container.clientWidth;
 
     rendered.update({ changes: "final" });
-    expect(scale()).toBeGreaterThan(narrowScale);
+    const finalScale = scale();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(scale()).toBeCloseTo(finalScale, 5);
+    if (scrollbarWidth > 0) expect(finalScale).toBeGreaterThan(markupScale);
+    else expect(finalScale).toBeCloseTo(markupScale, 5);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
     rendered.destroy();
     container.remove();
   });
