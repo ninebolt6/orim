@@ -16,7 +16,7 @@ export type ChangesMode = "markup" | "final" | "original";
 export interface RenderDocumentOptions {
   changes?: ChangesMode;
   comments?: boolean;
-  /** Scale each page down when it is wider than its container. */
+  /** Scale each page down when it is wider than its container. Render-time only. */
   fitToWidth?: boolean;
 }
 
@@ -74,6 +74,8 @@ export const renderDocument = (
     commentReferences,
   };
   let renderedPages: Page[] = [];
+  let scaleWidth: number | undefined;
+  let measuredOuterWidth: number | undefined;
   const updateScale = (): void => {
     if (!fitToWidth || !root || !renderedPages.length) return;
     const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
@@ -81,9 +83,23 @@ export const renderDocument = (
     const style = getComputedStyle(pagesRoot);
     const available =
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const outerWidth = container.getBoundingClientRect().width;
+    const outerWidthChanged =
+      measuredOuterWidth === undefined || Math.abs(outerWidth - measuredOuterWidth) > 0.5;
+    // A vertical scrollbar changes the inner width without changing the border box.
+    // Accept that shrink, but ignore the matching expansion so scrollable embeds do not oscillate.
+    if (
+      scaleWidth === undefined ||
+      scaleWidth <= 0 ||
+      outerWidthChanged ||
+      available < scaleWidth - 0.5
+    ) {
+      scaleWidth = available;
+      measuredOuterWidth = outerWidth;
+    }
     for (const page of renderedPages) {
       const naturalWidth = naturalPageWidth(page, context.comments);
-      const scale = available > 0 && naturalWidth > available ? available / naturalWidth : 1;
+      const scale = scaleWidth > 0 && naturalWidth > scaleWidth ? scaleWidth / naturalWidth : 1;
       page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
     }
   };

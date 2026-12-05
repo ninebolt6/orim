@@ -285,6 +285,33 @@ describe("sample DOCX in Chromium", () => {
     container.remove();
   });
 
+  it("keeps a stable scale when the scrollbar changes the inner width", async () => {
+    const container = createContainer();
+    container.style.boxSizing = "border-box";
+    container.style.width = "420px";
+    container.style.height = "560px";
+    container.style.overflowY = "auto";
+    const rendered = renderDocument(await sampleDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
+    const scale = () => Number.parseFloat(wrapper.style.getPropertyValue("--orim-fit-scale"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const initialScale = scale();
+
+    container.style.paddingRight = "15px";
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const narrowScale = scale();
+    expect(narrowScale).toBeLessThan(initialScale);
+
+    container.style.paddingRight = "0px";
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(scale()).toBeCloseTo(narrowScale, 5);
+    rendered.destroy();
+    container.remove();
+  });
+
   it("includes the comment lane when fitting pages to the container width", () => {
     const container = createContainer();
     container.style.width = "420px";
