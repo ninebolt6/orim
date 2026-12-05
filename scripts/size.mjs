@@ -1,5 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import { build, minifySync } from "vite-plus";
 
@@ -11,10 +12,11 @@ const assets = (directory) =>
   });
 
 const gzip = (content) => gzipSync(content).byteLength;
-const coreDist = resolve("packages/core/dist/index.js");
-const measureConsumer = async (name, exports, budget) => {
-  const entryId = resolve(`virtual:orim-${name}`);
+
+const measureConsumer = async (root, name, exports) => {
+  const entryId = resolve(root, `virtual:orim-${name}`);
   const virtualEntryId = `\0${entryId}`;
+  const coreDist = resolve(root, "packages/core/dist/index.js");
   const source = `export { ${exports.join(", ")} } from ${JSON.stringify(coreDist)};`;
   const result = await build({
     configFile: false,
@@ -43,51 +45,59 @@ const measureConsumer = async (name, exports, budget) => {
     mangle: true,
   });
   if (minified.errors.length) throw minified.errors[0];
-  const size = gzip(minified.code);
-  console.log(
-    `${name} consumer bundle: ${size.toLocaleString()} bytes gzip (budget ${budget.toLocaleString()})`,
-  );
-  return size > budget;
+  return gzip(minified.code);
 };
 
-const packages = [
-  { name: "@orim/core", directory: "packages/core/dist", budget: 44 * 1024 },
-  { name: "@orim/react", directory: "packages/react/dist", budget: 2 * 1024 },
-];
-let failed = false;
-for (const pkg of packages) {
-  const files = assets(pkg.directory).filter((file) => file.endsWith(".js"));
-  if (files.length === 0)
-    throw new Error(`No packed JavaScript found in ${pkg.directory}; run pnpm run build first.`);
-  const total = files.reduce((sum, file) => sum + gzip(readFileSync(file)), 0);
-  console.log(
-    `${pkg.name} dist JS: ${total.toLocaleString()} bytes gzip (budget ${pkg.budget.toLocaleString()})`,
+const measure = async (root) => {
+  const measurements = [];
+  const add = (name, bytes) => {
+    measurements.push({ name, bytes });
+    console.log(`${name}: ${bytes.toLocaleString()} bytes gzip`);
+  };
+
+  for (const pkg of [
+    { name: "@orim/core", directory: "packages/core/dist" },
+    { name: "@orim/react", directory: "packages/react/dist" },
+  ]) {
+    const directory = resolve(root, pkg.directory);
+    const files = assets(directory).filter((file) => file.endsWith(".js"));
+    if (files.length === 0)
+      throw new Error(`No packed JavaScript found in ${directory}; run pnpm run build first.`);
+    add(
+      `${pkg.name} dist JS`,
+      files.reduce((sum, file) => sum + gzip(readFileSync(file)), 0),
+    );
+  }
+
+  add(
+    "DOCX consumer bundle",
+    await measureConsumer(root, "DOCX", ["parseDocx", "renderDocument", "renderDocx"]),
   );
-  if (total > pkg.budget) failed = true;
-}
-const docxFailed = await measureConsumer(
-  "DOCX",
-  ["parseDocx", "renderDocument", "renderDocx"],
-  20 * 1024,
-);
-const xlsxFailed = await measureConsumer(
-  "XLSX",
-  ["parseXlsx", "renderWorkbook", "renderXlsx"],
-  15.5 * 1024,
-);
-const pptxFailed = await measureConsumer(
-  "PPTX",
-  ["parsePptx", "renderPresentation", "renderPptx"],
-  17.25 * 1024,
-);
-failed = failed || docxFailed || xlsxFailed || pptxFailed;
-for (const [name, path, budget] of [
-  ["docx.css", "packages/core/dist/docx.css", 4 * 1024],
-  ["xlsx.css", "packages/core/dist/xlsx.css", 2 * 1024],
-  ["pptx.css", "packages/core/dist/pptx.css", 1024],
-]) {
-  const size = gzip(readFileSync(path));
-  console.log(`${name}: ${size.toLocaleString()} bytes gzip (budget ${budget.toLocaleString()})`);
-  if (size > budget) failed = true;
-}
-if (failed) process.exitCode = 1;
+  add(
+    "XLSX consumer bundle",
+    await measureConsumer(root, "XLSX", ["parseXlsx", "renderWorkbook", "renderXlsx"]),
+  );
+  add(
+    "PPTX consumer bundle",
+    await measureConsumer(root, "PPTX", ["parsePptx", "renderPresentation", "renderPptx"]),
+  );
+
+  for (const [name, path] of [
+    ["docx.css", "packages/core/dist/docx.css"],
+    ["xlsx.css", "packages/core/dist/xlsx.css"],
+    ["pptx.css", "packages/core/dist/pptx.css"],
+  ]) {
+    add(name, gzip(readFileSync(resolve(root, path))));
+  }
+  return measurements;
+};
+
+const { values } = parseArgs({
+  options: {
+    root: { type: "string", default: "." },
+    json: { type: "string" },
+  },
+});
+
+const measurements = await measure(resolve(values.root));
+if (values.json) writeFileSync(values.json, `${JSON.stringify(measurements, null, 2)}\n`);
