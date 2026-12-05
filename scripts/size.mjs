@@ -8,15 +8,15 @@ const assets = (directory) =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return assets(path);
-    return /\.(?:js|css)$/.test(entry.name) ? [path] : [];
+    return entry.name.endsWith(".js") ? [path] : [];
   });
 
 const gzip = (content) => gzipSync(content).byteLength;
 
-const measureConsumer = async (root, name, exports) => {
-  const entryId = resolve(root, `virtual:orim-${name}`);
+const measureConsumer = async (name, exports) => {
+  const entryId = resolve(`virtual:orim-${name}`);
   const virtualEntryId = `\0${entryId}`;
-  const coreDist = resolve(root, "packages/core/dist/index.js");
+  const coreDist = resolve("packages/core/dist/index.js");
   const source = `export { ${exports.join(", ")} } from ${JSON.stringify(coreDist)};`;
   const result = await build({
     configFile: false,
@@ -48,7 +48,7 @@ const measureConsumer = async (root, name, exports) => {
   return gzip(minified.code);
 };
 
-const measure = async (root) => {
+const measure = async () => {
   const measurements = [];
   const add = (name, bytes) => {
     measurements.push({ name, bytes });
@@ -59,8 +59,8 @@ const measure = async (root) => {
     { name: "@orim/core", directory: "packages/core/dist" },
     { name: "@orim/react", directory: "packages/react/dist" },
   ]) {
-    const directory = resolve(root, pkg.directory);
-    const files = assets(directory).filter((file) => file.endsWith(".js"));
+    const directory = resolve(pkg.directory);
+    const files = assets(directory);
     if (files.length === 0)
       throw new Error(`No packed JavaScript found in ${directory}; run pnpm run build first.`);
     add(
@@ -71,15 +71,15 @@ const measure = async (root) => {
 
   add(
     "DOCX consumer bundle",
-    await measureConsumer(root, "DOCX", ["parseDocx", "renderDocument", "renderDocx"]),
+    await measureConsumer("DOCX", ["parseDocx", "renderDocument", "renderDocx"]),
   );
   add(
     "XLSX consumer bundle",
-    await measureConsumer(root, "XLSX", ["parseXlsx", "renderWorkbook", "renderXlsx"]),
+    await measureConsumer("XLSX", ["parseXlsx", "renderWorkbook", "renderXlsx"]),
   );
   add(
     "PPTX consumer bundle",
-    await measureConsumer(root, "PPTX", ["parsePptx", "renderPresentation", "renderPptx"]),
+    await measureConsumer("PPTX", ["parsePptx", "renderPresentation", "renderPptx"]),
   );
 
   for (const [name, path] of [
@@ -87,17 +87,16 @@ const measure = async (root) => {
     ["xlsx.css", "packages/core/dist/xlsx.css"],
     ["pptx.css", "packages/core/dist/pptx.css"],
   ]) {
-    add(name, gzip(readFileSync(resolve(root, path))));
+    add(name, gzip(readFileSync(resolve(path))));
   }
   return measurements;
 };
 
 const { values } = parseArgs({
   options: {
-    root: { type: "string", default: "." },
     json: { type: "string" },
   },
 });
 
-const measurements = await measure(resolve(values.root));
+const measurements = await measure();
 if (values.json) writeFileSync(values.json, `${JSON.stringify(measurements, null, 2)}\n`);

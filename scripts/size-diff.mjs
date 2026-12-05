@@ -28,7 +28,7 @@ const run = (command, args, cwd) => {
 
 const measure = (sourceRoot, outputPath) => {
   const script = join(sourceRoot, "scripts/size.mjs");
-  run(process.execPath, [script, "--root", sourceRoot, "--json", outputPath], root);
+  run(process.execPath, [script, "--json", outputPath], sourceRoot);
   return JSON.parse(readFileSync(outputPath, "utf8"));
 };
 
@@ -66,14 +66,10 @@ try {
   run("pnpm", ["--filter", "@orim/react", "build"], baselineRoot);
 
   const baseline = measure(baselineRoot, join(workspace, "baseline.json"));
-  const currentSizes = new Map(current.map(({ name, bytes }) => [name, bytes]));
   const baselineSizes = new Map(baseline.map(({ name, bytes }) => [name, bytes]));
-  const names = [...new Set([...baselineSizes.keys(), ...currentSizes.keys()])];
-  const rows = names.map((name) => {
+  const rows = current.map(({ name, bytes: size }) => {
     const base = baselineSizes.get(name);
-    const size = currentSizes.get(name);
-    if (base === undefined) return `| ${name} | — | ${formatBytes(size)} | new |`;
-    if (size === undefined) return `| ${name} | ${formatBytes(base)} | — | removed |`;
+    if (base === undefined) throw new Error(`Missing baseline measurement for ${name}.`);
     return `| ${name} | ${formatBytes(base)} | ${formatBytes(size)} | ${formatDelta(base, size)} |`;
   });
   const report = [
