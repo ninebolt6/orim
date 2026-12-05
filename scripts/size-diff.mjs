@@ -34,14 +34,7 @@ const formatDelta = (base, current) => {
   return `${sign}${formatBytes(Math.abs(delta))} (${sign}${percent.toFixed(1)}%)`;
 };
 
-const baseBranch = process.env.GITHUB_BASE_REF;
-if (!process.argv[2] && baseBranch)
-  run(
-    "git",
-    ["fetch", "--no-tags", "origin", `+${baseBranch}:refs/remotes/origin/${baseBranch}`],
-    root,
-  );
-const baseRef = process.argv[2] ?? (baseBranch ? `origin/${baseBranch}` : "HEAD^");
+const baseRef = process.argv[2] ?? "HEAD^";
 const revision = execFileSync("git", ["rev-parse", "--verify", `${baseRef}^{commit}`], {
   cwd: root,
   encoding: "utf8",
