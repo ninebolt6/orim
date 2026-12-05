@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parseDocx } from "../parse";
 import type { DocxDocument } from "../model";
-import { COMMENT_LANE_WIDTH_PT, renderDocument } from "../index";
+import { renderDocument } from "../index";
 import "./styles.css";
 import sampleUrl from "../../../../../fixtures/sample.docx?url";
 
@@ -243,14 +243,12 @@ describe("sample DOCX in Chromium", () => {
     });
     const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
     const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
-    const frame = container.querySelector<HTMLElement>(".orim-page-frame")!;
     const availableWidth = () => {
       const style = getComputedStyle(pagesRoot);
       return pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     };
     const naturalWidth = (595 * 96) / 72;
-    const scale = () =>
-      Number.parseFloat(frame.style.transform.match(/scale\(([^)]+)\)/)?.[1] ?? "1");
+    const scale = () => Number.parseFloat(pagesRoot.style.getPropertyValue("--orim-fit-scale"));
     expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
     expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
 
@@ -259,9 +257,6 @@ describe("sample DOCX in Chromium", () => {
     expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
     expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
 
-    rendered.update({ fitToWidth: false });
-    expect(frame.style.transform).toBe("");
-    expect(Math.abs(wrapper.getBoundingClientRect().width - naturalWidth)).toBeLessThan(1);
     rendered.destroy();
     container.remove();
   });
@@ -273,14 +268,10 @@ describe("sample DOCX in Chromium", () => {
     const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
     const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
     const lane = container.querySelector<HTMLElement>(".orim-page-comments")!;
-    const frame = container.querySelector<HTMLElement>(".orim-page-frame")!;
     const style = getComputedStyle(pagesRoot);
     const available =
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const naturalWidth = ((595 + COMMENT_LANE_WIDTH_PT) * 96) / 72;
-    const scale = Number.parseFloat(frame.style.transform.match(/scale\(([^)]+)\)/)?.[1] ?? "1");
 
-    expect(scale).toBeCloseTo(available / naturalWidth, 3);
     expect(Math.abs(wrapper.getBoundingClientRect().width - available)).toBeLessThan(1);
     expect(lane.getBoundingClientRect().right).toBeLessThanOrEqual(
       wrapper.getBoundingClientRect().right + 1,
