@@ -149,6 +149,8 @@ export const renderDocument = (
           root!,
         );
       renderedPages = pages;
+      // Repagination can change whether the vertical scrollbar is needed, so remeasure the width baseline.
+      scaleWidth = undefined;
       updateScale();
     };
     container.replaceChildren(root);
