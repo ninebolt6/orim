@@ -16,6 +16,54 @@ const createContainer = (): HTMLDivElement => {
   return container;
 };
 
+const singlePageDocument = (): DocxDocument => ({
+  sections: [
+    {
+      properties: {
+        width: 595,
+        height: 842,
+        orientation: "portrait",
+        margins: { top: 48, right: 48, bottom: 48, left: 48, header: 20, footer: 20 },
+      },
+      blocks: [
+        {
+          type: "paragraph",
+          properties: {},
+          runs: [{ type: "text", text: "A page that should fit its container." }],
+        },
+      ],
+    },
+  ],
+  comments: [],
+  imageParts: {},
+});
+
+const deletedParagraphDocument = (): DocxDocument => ({
+  sections: [
+    {
+      properties: {
+        width: 595,
+        height: 260,
+        orientation: "portrait",
+        margins: { top: 30, right: 30, bottom: 30, left: 30, header: 10, footer: 10 },
+      },
+      blocks: Array.from({ length: 20 }, () => ({
+        type: "paragraph" as const,
+        properties: { change: { kind: "del" as const, author: "Aiko", date: "" } },
+        runs: [
+          {
+            type: "text" as const,
+            text: "deleted text ".repeat(8),
+            change: { kind: "del" as const, author: "Aiko", date: "" },
+          },
+        ],
+      })),
+    },
+  ],
+  comments: [],
+  imageParts: {},
+});
+
 const deletedTextDocument = (): DocxDocument => {
   return {
     sections: [
@@ -208,6 +256,107 @@ describe("sample DOCX in Chromium", () => {
       const content = page.querySelector<HTMLElement>(".orim-content")!;
       expect(content.scrollHeight).toBeLessThanOrEqual(content.clientHeight + 1);
     }
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("scales pages down to fit the container width and follows resizing", async () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    const rendered = renderDocument(singlePageDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
+    const availableWidth = () => {
+      const style = getComputedStyle(pagesRoot);
+      return pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    };
+    const naturalWidth = (595 * 96) / 72;
+    const scale = () => Number.parseFloat(wrapper.style.getPropertyValue("--orim-fit-scale"));
+    expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
+    expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
+
+    container.style.width = "620px";
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
+    expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
+
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("scales mixed-orientation pages by their own width", async () => {
+    const container = createContainer();
+    container.style.width = "620px";
+    const rendered = renderDocument(await sampleDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const wrappers = Array.from(container.querySelectorAll<HTMLElement>(".orim-page-wrap"));
+    const portrait = wrappers[0];
+    const landscape = wrappers.at(-1)!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const scaleOf = (wrapper: HTMLElement) =>
+      Number.parseFloat(wrapper.style.getPropertyValue("--orim-fit-scale"));
+
+    expect(Math.abs(portrait.getBoundingClientRect().width - available)).toBeLessThan(1);
+    expect(Math.abs(landscape.getBoundingClientRect().width - available)).toBeLessThan(1);
+    expect(scaleOf(portrait)).toBeGreaterThan(scaleOf(landscape));
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("uses a stable scrollbar-independent width in fixed-height embeds", async () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    container.style.height = "310px";
+    container.style.boxSizing = "border-box";
+    container.style.overflowY = "auto";
+    const rendered = renderDocument(deletedParagraphDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const scale = () =>
+      Number.parseFloat(
+        container
+          .querySelector<HTMLElement>(".orim-page-wrap")!
+          .style.getPropertyValue("--orim-fit-scale"),
+      );
+    const markupScale = scale();
+    const scrollbarWidth = container.offsetWidth - container.clientWidth;
+
+    rendered.update({ changes: "final" });
+    const finalScale = scale();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(scale()).toBeCloseTo(finalScale, 5);
+    if (scrollbarWidth > 0) expect(finalScale).toBeGreaterThan(markupScale);
+    else expect(finalScale).toBeCloseTo(markupScale, 5);
+    expect(container.scrollWidth).toBeLessThanOrEqual(container.clientWidth + 1);
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("includes the comment lane when fitting pages to the container width", () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    const rendered = renderDocument(singlePageDocument(), container, { fitToWidth: true });
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
+    const lane = container.querySelector<HTMLElement>(".orim-page-comments")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+
+    expect(Math.abs(wrapper.getBoundingClientRect().width - available)).toBeLessThan(1);
+    expect(lane.getBoundingClientRect().right).toBeLessThanOrEqual(
+      wrapper.getBoundingClientRect().right + 1,
+    );
     rendered.destroy();
     container.remove();
   });

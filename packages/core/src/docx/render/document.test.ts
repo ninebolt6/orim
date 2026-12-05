@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { renderDocx, renderDocument } from "./document";
+import { chooseFitWidth, renderDocx, renderDocument } from "./document";
 import type { DocxDocument, Inline } from "../model";
 import { splitAtPageBreaks } from "../parse/blocks";
 
@@ -52,6 +52,26 @@ const model = (text: string): DocxDocument => {
     imageParts: {},
   };
 };
+
+describe("chooseFitWidth", () => {
+  const squarePage = [{ width: 1000, height: 1000 }];
+
+  it("uses the full width when the scaled content fits without a scrollbar", () => {
+    expect(chooseFitWidth(400, 20, "auto", 410, 0, squarePage)).toBe(400);
+  });
+
+  it("reserves scrollbar width when the full width would require one", () => {
+    expect(chooseFitWidth(400, 20, "auto", 395, 0, squarePage)).toBe(380);
+  });
+
+  it("reserves scrollbar width for permanent scrollbars", () => {
+    expect(chooseFitWidth(400, 20, "scroll", 410, 0, squarePage)).toBe(380);
+  });
+
+  it("uses the full width when vertical scrolling does not consume layout width", () => {
+    expect(chooseFitWidth(400, 20, "visible", 395, 0, squarePage)).toBe(400);
+  });
+});
 
 describe("DOCX renderer", () => {
   afterEach(() => {

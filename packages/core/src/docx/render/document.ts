@@ -4,7 +4,7 @@ import { addComments } from "./comments";
 import { renderParagraph } from "./paragraph";
 import { renderTable } from "./table";
 import { parseDocx } from "../parse";
-import { paginate } from "./paginate";
+import { COMMENT_LANE_WIDTH_PT, paginate, type Page } from "./paginate";
 import { resolveDocumentParagraphMarks } from "./revisions";
 import { acquireContainerLease } from "../../common/lease";
 import { createObjectUrls } from "../../common/media";
@@ -13,15 +13,15 @@ import type { PackageInput } from "../../opc/package";
 
 export type ChangesMode = "markup" | "final" | "original";
 
-export interface RenderOptions {
-  changes?: ChangesMode;
-  comments?: boolean;
-  signal?: AbortSignal;
-}
-
 export interface RenderDocumentOptions {
   changes?: ChangesMode;
   comments?: boolean;
+  /** Scale each page down when it is wider than its container. Render-time only. */
+  fitToWidth?: boolean;
+}
+
+export interface RenderOptions extends RenderDocumentOptions {
+  signal?: AbortSignal;
 }
 
 export interface RenderedDocument {
@@ -29,6 +29,49 @@ export interface RenderedDocument {
   update(options: { changes?: ChangesMode; comments?: boolean }): void;
   destroy(): void;
 }
+
+const PT_TO_PX = 96 / 72;
+
+const naturalPageWidth = (page: Page, includeComments: boolean): number =>
+  (page.properties.width + (includeComments ? COMMENT_LANE_WIDTH_PT : 0)) * PT_TO_PX;
+
+const naturalPageHeight = (page: Page): number => page.properties.height * PT_TO_PX;
+
+type FitWidthPage = { width: number; height: number };
+
+export const chooseFitWidth = (
+  widthWithoutScrollbar: number,
+  scrollbarWidth: number,
+  overflowY: string,
+  viewportHeight: number,
+  fixedHeight: number,
+  pages: readonly FitWidthPage[],
+): number => {
+  const widthWithScrollbar = Math.max(0, widthWithoutScrollbar - scrollbarWidth);
+  const heightAt = (width: number): number =>
+    fixedHeight +
+    pages.reduce((height, page) => {
+      const scale = width > 0 && page.width > width ? width / page.width : 1;
+      return height + page.height * scale;
+    }, 0);
+  if (overflowY === "scroll") return widthWithScrollbar;
+  if (overflowY !== "auto" && overflowY !== "overlay") return widthWithoutScrollbar;
+  return heightAt(widthWithoutScrollbar) <= viewportHeight + 1
+    ? widthWithoutScrollbar
+    : widthWithScrollbar;
+};
+
+let measuredScrollbarWidth: number | undefined;
+const measureScrollbarWidth = (): number => {
+  if (measuredScrollbarWidth !== undefined) return measuredScrollbarWidth;
+  const probe = document.createElement("div");
+  probe.style.cssText =
+    "position:absolute;visibility:hidden;width:100px;height:100px;overflow:scroll";
+  document.body.append(probe);
+  measuredScrollbarWidth = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  return measuredScrollbarWidth;
+};
 
 const renderBlock = (
   block: Block,
@@ -56,6 +99,7 @@ export const renderDocument = (
   let cancelled = false;
   let root: HTMLDivElement | undefined;
   let removeCommentListeners = () => {};
+  const fitToWidth = options.fitToWidth === true;
   let context: RenderContext = {
     doc,
     comments: options.comments !== false,
@@ -67,8 +111,59 @@ export const renderDocument = (
     commentBalloons,
     commentReferences,
   };
+  let renderedPages: Page[] = [];
+  const updateScale = (): void => {
+    if (!fitToWidth || !root || !renderedPages.length) return;
+    const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
+    if (!pagesRoot) return;
+    const style = getComputedStyle(pagesRoot);
+    const containerStyle = getComputedStyle(container);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const borderX =
+      parseFloat(containerStyle.borderLeftWidth) + parseFloat(containerStyle.borderRightWidth);
+    const currentScrollbarWidth = Math.max(
+      0,
+      container.offsetWidth - container.clientWidth - borderX,
+    );
+    const widthWithoutScrollbar = available + currentScrollbarWidth;
+    const overflowY = containerStyle.overflowY;
+    const scrollbarWidth =
+      overflowY === "auto" || overflowY === "scroll"
+        ? Math.max(currentScrollbarWidth, measureScrollbarWidth())
+        : 0;
+    const rowGap = parseFloat(style.rowGap) || 0;
+    const fixedHeight =
+      parseFloat(style.paddingTop) +
+      parseFloat(style.paddingBottom) +
+      Math.max(0, renderedPages.length - 1) * rowGap +
+      parseFloat(containerStyle.paddingTop) +
+      parseFloat(containerStyle.paddingBottom);
+    const width = chooseFitWidth(
+      widthWithoutScrollbar,
+      scrollbarWidth,
+      overflowY,
+      container.clientHeight,
+      fixedHeight,
+      renderedPages.map((page) => ({
+        width: naturalPageWidth(page, context.comments),
+        height: naturalPageHeight(page),
+      })),
+    );
+    for (const page of renderedPages) {
+      const naturalWidth = naturalPageWidth(page, context.comments);
+      const scale = width > 0 && naturalWidth > width ? width / naturalWidth : 1;
+      page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
+    }
+  };
+  const resizeObserver =
+    fitToWidth && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => updateScale())
+      : undefined;
+  resizeObserver?.observe(container);
   const lease = acquireContainerLease(container, () => {
     cancelled = true;
+    resizeObserver?.disconnect();
     removeCommentListeners();
     if (root?.parentElement === container) container.replaceChildren();
     objectUrls.revoke();
@@ -106,6 +201,8 @@ export const renderDocument = (
           commentBalloons,
           root!,
         );
+      renderedPages = pages;
+      updateScale();
     };
     container.replaceChildren(root);
     draw();
@@ -139,6 +236,10 @@ export const renderDocx = async (
     container,
     options.signal,
     (doc) =>
-      renderDocument(doc, container, { changes: options.changes, comments: options.comments }),
+      renderDocument(doc, container, {
+        changes: options.changes,
+        comments: options.comments,
+        fitToWidth: options.fitToWidth,
+      }),
   );
 };

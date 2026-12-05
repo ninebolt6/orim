@@ -185,6 +185,7 @@ export const App = ({ initialLoad }: AppProps) => {
           document={view.document}
           changes={changes}
           comments={comments}
+          fitToWidth
         />
       )}
       {view?.kind === "xlsx" && (
