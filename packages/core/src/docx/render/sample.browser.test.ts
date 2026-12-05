@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { parseDocx } from "../parse";
 import type { DocxDocument } from "../model";
-import { renderDocument } from "../index";
+import { COMMENT_LANE_WIDTH_PT, renderDocument } from "../index";
 import "./styles.css";
 import sampleUrl from "../../../../../fixtures/sample.docx?url";
 
@@ -15,6 +15,28 @@ const createContainer = (): HTMLDivElement => {
   document.body.append(container);
   return container;
 };
+
+const singlePageDocument = (): DocxDocument => ({
+  sections: [
+    {
+      properties: {
+        width: 595,
+        height: 842,
+        orientation: "portrait",
+        margins: { top: 48, right: 48, bottom: 48, left: 48, header: 20, footer: 20 },
+      },
+      blocks: [
+        {
+          type: "paragraph",
+          properties: {},
+          runs: [{ type: "text", text: "A page that should fit its container." }],
+        },
+      ],
+    },
+  ],
+  comments: [],
+  imageParts: {},
+});
 
 const deletedTextDocument = (): DocxDocument => {
   return {
@@ -208,6 +230,61 @@ describe("sample DOCX in Chromium", () => {
       const content = page.querySelector<HTMLElement>(".orim-content")!;
       expect(content.scrollHeight).toBeLessThanOrEqual(content.clientHeight + 1);
     }
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("scales pages down to fit the container width and follows resizing", async () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    const rendered = renderDocument(singlePageDocument(), container, {
+      comments: false,
+      fitToWidth: true,
+    });
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
+    const frame = container.querySelector<HTMLElement>(".orim-page-frame")!;
+    const availableWidth = () => {
+      const style = getComputedStyle(pagesRoot);
+      return pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    };
+    const naturalWidth = (595 * 96) / 72;
+    const scale = () =>
+      Number.parseFloat(frame.style.transform.match(/scale\(([^)]+)\)/)?.[1] ?? "1");
+    expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
+    expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
+
+    container.style.width = "620px";
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(Math.abs(wrapper.getBoundingClientRect().width - availableWidth())).toBeLessThan(1);
+    expect(scale()).toBeCloseTo(availableWidth() / naturalWidth, 3);
+
+    rendered.update({ fitToWidth: false });
+    expect(frame.style.transform).toBe("");
+    expect(Math.abs(wrapper.getBoundingClientRect().width - naturalWidth)).toBeLessThan(1);
+    rendered.destroy();
+    container.remove();
+  });
+
+  it("includes the comment lane when fitting pages to the container width", () => {
+    const container = createContainer();
+    container.style.width = "420px";
+    const rendered = renderDocument(singlePageDocument(), container, { fitToWidth: true });
+    const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
+    const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
+    const lane = container.querySelector<HTMLElement>(".orim-page-comments")!;
+    const frame = container.querySelector<HTMLElement>(".orim-page-frame")!;
+    const style = getComputedStyle(pagesRoot);
+    const available =
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const naturalWidth = ((595 + COMMENT_LANE_WIDTH_PT) * 96) / 72;
+    const scale = Number.parseFloat(frame.style.transform.match(/scale\(([^)]+)\)/)?.[1] ?? "1");
+
+    expect(scale).toBeCloseTo(available / naturalWidth, 3);
+    expect(Math.abs(wrapper.getBoundingClientRect().width - available)).toBeLessThan(1);
+    expect(lane.getBoundingClientRect().right).toBeLessThanOrEqual(
+      wrapper.getBoundingClientRect().right + 1,
+    );
     rendered.destroy();
     container.remove();
   });

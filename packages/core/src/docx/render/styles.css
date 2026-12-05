@@ -15,6 +15,13 @@
   position: relative;
   flex: none;
   width: calc(var(--orim-page-width) + var(--orim-comment-lane, 0pt));
+  height: var(--orim-page-height);
+}
+.orim-page-frame {
+  position: relative;
+  width: calc(var(--orim-page-width) + var(--orim-comment-lane, 0pt));
+  height: var(--orim-page-height);
+  transform-origin: top left;
 }
 .orim-page {
   position: relative;

@@ -42,11 +42,15 @@ describe("DocxViewer", () => {
     const previous = renderDocument.mock.results[0].value as RenderedDocument;
     const destroy = vi.spyOn(previous, "destroy");
 
-    view.rerender(<DocxViewer document={model} changes="final" comments={false} />);
+    view.rerender(<DocxViewer document={model} changes="final" comments={false} fitToWidth />);
 
     expect(renderDocument).toHaveBeenCalledTimes(2);
     expect(renderDocument.mock.calls.map(([doc]) => doc)).toEqual([model, model]);
-    expect(renderDocument.mock.calls[1][2]).toEqual({ changes: "final", comments: false });
+    expect(renderDocument.mock.calls[1][2]).toEqual({
+      changes: "final",
+      comments: false,
+      fitToWidth: true,
+    });
     expect(destroy).toHaveBeenCalledOnce();
     expect(view.container.querySelector(".orim-root")?.classList.contains("orim-final")).toBe(true);
   });

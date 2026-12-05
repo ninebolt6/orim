@@ -3,6 +3,7 @@ import type { PendingField } from "./context";
 
 export interface Page {
   wrapper: HTMLElement;
+  frame: HTMLElement;
   page: HTMLElement;
   content: HTMLElement;
   readonly properties: SectionProperties;
@@ -60,7 +61,7 @@ const applyPageGeometry = (page: Page, properties: SectionProperties): Page => {
   const usableWidth = Math.max(1, width - margin.left - margin.right);
   const usableHeight = Math.max(1, height - margin.top - margin.bottom);
   page.wrapper.style.setProperty("--orim-page-width", `${width}pt`);
-  page.wrapper.style.height = `${height}pt`;
+  page.wrapper.style.setProperty("--orim-page-height", `${height}pt`);
   page.page.style.width = `${width}pt`;
   page.page.style.height = `${height}pt`;
   page.content.style.left = `${margin.left}pt`;
@@ -83,6 +84,8 @@ const createPage = (
 ): Page => {
   const wrapper = document.createElement("div");
   wrapper.className = "orim-page-wrap";
+  const frame = document.createElement("div");
+  frame.className = "orim-page-frame";
   const pageElement = document.createElement("div");
   pageElement.className = "orim-page";
   const content = document.createElement("div");
@@ -94,11 +97,12 @@ const createPage = (
   if (includeComments) {
     const comments = document.createElement("div");
     comments.className = "orim-page-comments";
-    wrapper.append(comments);
+    frame.append(comments);
   }
-  wrapper.append(pageElement);
+  frame.append(pageElement);
+  wrapper.append(frame);
   const page = applyPageGeometry(
-    { wrapper, page: pageElement, content, properties, number: pageNumber },
+    { wrapper, frame, page: pageElement, content, properties, number: pageNumber },
     properties,
   );
   pagesRoot.append(wrapper);

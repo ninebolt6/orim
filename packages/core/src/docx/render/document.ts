@@ -4,7 +4,7 @@ import { addComments } from "./comments";
 import { renderParagraph } from "./paragraph";
 import { renderTable } from "./table";
 import { parseDocx } from "../parse";
-import { paginate } from "./paginate";
+import { COMMENT_LANE_WIDTH_PT, paginate, type Page } from "./paginate";
 import { resolveDocumentParagraphMarks } from "./revisions";
 import { acquireContainerLease } from "../../common/lease";
 import { createObjectUrls } from "../../common/media";
@@ -16,19 +16,30 @@ export type ChangesMode = "markup" | "final" | "original";
 export interface RenderOptions {
   changes?: ChangesMode;
   comments?: boolean;
+  /** Scale pages down when the document is wider than its container. */
+  fitToWidth?: boolean;
   signal?: AbortSignal;
 }
 
 export interface RenderDocumentOptions {
   changes?: ChangesMode;
   comments?: boolean;
+  /** Scale pages down when the document is wider than its container. */
+  fitToWidth?: boolean;
 }
 
 export interface RenderedDocument {
   readonly document: DocxDocument;
-  update(options: { changes?: ChangesMode; comments?: boolean }): void;
+  update(options: { changes?: ChangesMode; comments?: boolean; fitToWidth?: boolean }): void;
   destroy(): void;
 }
+
+const PT_TO_PX = 96 / 72;
+
+const naturalPageWidth = (page: Page, includeComments: boolean): number =>
+  (page.properties.width + (includeComments ? COMMENT_LANE_WIDTH_PT : 0)) * PT_TO_PX;
+
+const naturalPageHeight = (page: Page): number => page.properties.height * PT_TO_PX;
 
 const renderBlock = (
   block: Block,
@@ -56,6 +67,7 @@ export const renderDocument = (
   let cancelled = false;
   let root: HTMLDivElement | undefined;
   let removeCommentListeners = () => {};
+  let fitToWidth = options.fitToWidth === true;
   let context: RenderContext = {
     doc,
     comments: options.comments !== false,
@@ -67,8 +79,47 @@ export const renderDocument = (
     commentBalloons,
     commentReferences,
   };
+  let renderedPages: Page[] = [];
+  let resizeObserver: ResizeObserver | undefined;
+  const updateScale = (): void => {
+    if (!root || !renderedPages.length) return;
+    const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
+    if (!pagesRoot) return;
+    let scale = 1;
+    if (fitToWidth) {
+      const style = getComputedStyle(pagesRoot);
+      const available =
+        pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const widest = renderedPages.reduce(
+        (width, page) => Math.max(width, naturalPageWidth(page, context.comments)),
+        0,
+      );
+      if (available > 0 && widest > available) scale = Math.min(1, available / widest);
+    }
+    for (const page of renderedPages) {
+      if (scale === 1) {
+        page.wrapper.style.width = "";
+        page.wrapper.style.height = "";
+        page.frame.style.transform = "";
+      } else {
+        page.wrapper.style.width = `${naturalPageWidth(page, context.comments) * scale}px`;
+        page.wrapper.style.height = `${naturalPageHeight(page) * scale}px`;
+        page.frame.style.transform = `scale(${scale})`;
+      }
+    }
+  };
+  const syncResizeObserver = (): void => {
+    if (!fitToWidth || typeof ResizeObserver === "undefined") {
+      resizeObserver?.disconnect();
+      resizeObserver = undefined;
+      return;
+    }
+    resizeObserver ??= new ResizeObserver(() => updateScale());
+    resizeObserver.observe(container);
+  };
   const lease = acquireContainerLease(container, () => {
     cancelled = true;
+    resizeObserver?.disconnect();
     removeCommentListeners();
     if (root?.parentElement === container) container.replaceChildren();
     objectUrls.revoke();
@@ -106,8 +157,11 @@ export const renderDocument = (
           commentBalloons,
           root!,
         );
+      renderedPages = pages;
+      updateScale();
     };
     container.replaceChildren(root);
+    syncResizeObserver();
     draw();
     return {
       document: doc,
@@ -118,9 +172,19 @@ export const renderDocument = (
         if (cancelled || !lease.active) return;
         const changes = next.changes ?? context.changes;
         const comments = next.comments ?? context.comments;
-        if (changes === context.changes && comments === context.comments) return;
+        const nextFitToWidth = next.fitToWidth ?? fitToWidth;
+        if (
+          changes === context.changes &&
+          comments === context.comments &&
+          nextFitToWidth === fitToWidth
+        )
+          return;
+        const repaginate = changes !== context.changes || comments !== context.comments;
         context = { ...context, changes, comments };
-        draw();
+        fitToWidth = nextFitToWidth;
+        syncResizeObserver();
+        if (repaginate) draw();
+        else updateScale();
       },
     };
   } catch (error) {
@@ -139,6 +203,10 @@ export const renderDocx = async (
     container,
     options.signal,
     (doc) =>
-      renderDocument(doc, container, { changes: options.changes, comments: options.comments }),
+      renderDocument(doc, container, {
+        changes: options.changes,
+        comments: options.comments,
+        fitToWidth: options.fitToWidth,
+      }),
   );
 };
