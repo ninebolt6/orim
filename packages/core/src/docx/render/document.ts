@@ -111,9 +111,10 @@ export const renderDocument = (
       if (fitToWidth && scaleWidth === undefined) return;
       for (const page of renderedPages) {
         const naturalWidth = naturalPageWidth(page, context.comments);
+        const width = scaleWidth;
         const scale = fitToWidth
-          ? scaleWidth > 0 && naturalWidth > scaleWidth
-            ? scaleWidth / naturalWidth
+          ? width !== undefined && width > 0 && naturalWidth > width
+            ? width / naturalWidth
             : 1
           : fixedScale;
         page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
