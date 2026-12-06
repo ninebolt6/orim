@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { strToU8, zipSync } from "fflate";
+import { strToU8, zipSync, Zip, ZipPassThrough } from "fflate";
 import { buildDocx } from "../../test/docx";
 import { openOpc, readMedia } from "./package";
 
@@ -18,6 +18,18 @@ describe("OPC relationships", () => {
     expect((await opc.relationships("word/document.xml")).get("external")).toEqual(
       expect.objectContaining({ target: "https://example.com", external: true }),
     );
+  });
+
+  it("rejects duplicate and ASCII-equivalent part names", () => {
+    expect(() =>
+      openOpc(
+        zipSync({
+          "word/document.xml": strToU8("<document/>"),
+          "WORD/document.xml": strToU8("<document/>"),
+        }),
+      ),
+    ).toThrow("Invalid OPC duplicate part name: word/document.xml");
+    expect(() => openOpc(duplicateNameZip())).toThrow("Invalid OPC duplicate part name: file.txt");
   });
 
   it("rejects malformed XML", async () => {
@@ -170,4 +182,25 @@ const utf16Bytes = (text: string, endian: "le" | "be", bom: boolean): Uint8Array
     }
   }
   return bytes;
+};
+
+const duplicateNameZip = (): Uint8Array => {
+  const chunks: Uint8Array[] = [];
+  const zip = new Zip((error, chunk) => {
+    if (error) throw error;
+    chunks.push(chunk);
+  });
+  for (const text of ["first", "second"]) {
+    const part = new ZipPassThrough("file.txt");
+    zip.add(part);
+    part.push(strToU8(text), true);
+  }
+  zip.end();
+  const output = new Uint8Array(chunks.reduce((total, chunk) => total + chunk.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return output;
 };

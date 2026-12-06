@@ -56,8 +56,22 @@ const hasParserError = (doc: Document): boolean => {
   return false;
 };
 
+const asciiLowercase = (value: string): string =>
+  value.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+const rejectDuplicatePartNames = (zip: ZipArchive): void => {
+  const seen = new Map<string, string>();
+  for (const path of zip.paths()) {
+    const equivalent = asciiLowercase(path);
+    const existing = seen.get(equivalent);
+    if (existing !== undefined) throw new Error(`Invalid OPC duplicate part name: ${existing}`);
+    seen.set(equivalent, path);
+  }
+};
+
 export const openOpc = (input: ArrayBuffer | Uint8Array): OpcPackage => {
   const zip = openZip(input);
+  rejectDuplicatePartNames(zip);
   const xml = async (path: string): Promise<Document> => {
     const doc = new DOMParser().parseFromString(
       (await zip.text(normalize(path))).replace(/^<\?xml[^]*?\?>/, ""),
