@@ -318,6 +318,38 @@ describe("DOCX renderer", () => {
     rendered.destroy();
   });
 
+  it("unhighlights an unpinned comment overlapping a pinned comment", () => {
+    const source = model("overlapping");
+    const doc: DocxDocument = {
+      ...source,
+      comments: [source.comments[0], { ...source.comments[0], id: "1" }],
+      sections: source.sections.map((section) => ({
+        ...section,
+        blocks: [
+          {
+            type: "paragraph",
+            properties: {},
+            runs: [{ type: "text" as const, text: "overlapping", comments: ["0", "1"] }],
+          },
+        ],
+      })),
+    };
+    const container = document.createElement("div");
+    const rendered = renderDocument(doc, container);
+    const anchor = container.querySelector<HTMLElement>(".orim-comment-anchor")!;
+    const balloons = Array.from(container.querySelectorAll<HTMLElement>(".orim-comment"));
+
+    balloons[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    anchor.dispatchEvent(new MouseEvent("mouseover", { bubbles: true }));
+    anchor.dispatchEvent(new MouseEvent("mouseout", { bubbles: true }));
+
+    expect(balloons.map((balloon) => balloon.classList.contains("orim-comment-active"))).toEqual([
+      true,
+      false,
+    ]);
+    rendered.destroy();
+  });
+
   it("toggles every balloon for a comment spanning pages", () => {
     const source = model("spanning");
     const paragraph = (text: string, pageBreakAfter = false) => ({
