@@ -223,6 +223,12 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
         if (nameLength + extraLength > bytes.byteLength - dataOffset)
           throw new Error(`Invalid ZIP local header: ${entry.name}`);
         const dataStart = dataOffset + nameLength + extraLength;
+        const nameBytes = bytes.subarray(dataOffset, dataOffset + nameLength);
+        if (
+          nameBytes.length !== entry.nameBytes.length ||
+          entry.nameBytes.some((byte, index) => nameBytes[index] !== byte)
+        )
+          throw new Error(`Invalid ZIP local header name: ${entry.name}`);
         const dataEnd = dataStart + entry.compressedSize;
         const descriptorLength = dataDescriptorLength(entry, dataEnd);
         if (entry.compressedSize + descriptorLength > directoryOffset - dataStart)
@@ -237,16 +243,6 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     for (let index = 1; index < ordered.length; index++) {
       if (ordered[index]!.entry.offset < ordered[index - 1]!.requiredEnd)
         throw new Error("Invalid ZIP: overlapping entries.");
-    }
-    for (const layout of ordered) {
-      const local = layout.entry.offset;
-      const nameOffset = local + LOCAL_FILE_HEADER_LENGTH;
-      const nameBytes = bytes.subarray(nameOffset, nameOffset + u16(view, local + 26));
-      if (
-        nameBytes.length !== layout.entry.nameBytes.length ||
-        layout.entry.nameBytes.some((byte, index) => nameBytes[index] !== byte)
-      )
-        throw new Error(`Invalid ZIP local header name: ${layout.entry.name}`);
     }
     layouts = new Map(ordered.map((layout) => [layout.entry, layout]));
     return layouts;

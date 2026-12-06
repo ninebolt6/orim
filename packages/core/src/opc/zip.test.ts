@@ -213,6 +213,9 @@ describe("ZIP reader", () => {
     const centrals = findSignatures(bytes, 0x02014b50);
     const firstLocal = findSignature(bytes, 0x04034b50);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // Duplicate the second name so filename validation does not preempt the overlap check.
+    bytes[firstLocal + 30] = "b".charCodeAt(0);
+    bytes[centrals[0]! + 46] = "b".charCodeAt(0);
     view.setUint32(centrals[1]! + 42, firstLocal, true);
     await expect(openZip(bytes).read("b.txt")).rejects.toThrow("Invalid ZIP: overlapping entries.");
   });
