@@ -16,6 +16,32 @@ const createContainer = (): HTMLDivElement => {
   return container;
 };
 
+const countResizeObserverCallbacks = (): { count: () => number; restore: () => void } => {
+  const NativeResizeObserver = window.ResizeObserver;
+  let callbacks = 0;
+  window.ResizeObserver = class extends NativeResizeObserver {
+    constructor(callback: ResizeObserverCallback) {
+      super((entries, observer) => {
+        callbacks += 1;
+        callback(entries, observer);
+      });
+    }
+  };
+  return {
+    count: () => callbacks,
+    restore: () => {
+      window.ResizeObserver = NativeResizeObserver;
+    },
+  };
+};
+
+const expectResizeCallbacksSettle = async (count: () => number): Promise<void> => {
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  const settled = count();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  expect(count()).toBe(settled);
+};
+
 const singlePageDocument = (): DocxDocument => ({
   sections: [
     {
@@ -416,6 +442,60 @@ describe("sample DOCX in Chromium", () => {
     container.remove();
   });
 
+  it("settles resize observation with page scrolling", async () => {
+    const container = createContainer();
+    container.style.width = "100%";
+    const pagesPadding = 48;
+    const viewportScrollbarWidth = Math.max(
+      0,
+      window.innerWidth - document.documentElement.clientWidth,
+    );
+    const fullWidth = container.clientWidth - pagesPadding + viewportScrollbarWidth;
+    const naturalWidth = fullWidth * 1.2;
+    const fullScale = fullWidth / naturalWidth;
+    const heightOutsideViewer =
+      container.getBoundingClientRect().top +
+      window.scrollY +
+      (parseFloat(getComputedStyle(document.body).marginBottom) || 0);
+    const viewportCapacity = window.innerHeight - heightOutsideViewer;
+    const naturalHeight = Math.max(100, (viewportCapacity + 4 - pagesPadding) / fullScale);
+    const dynamicPageDocument: DocxDocument = {
+      sections: [
+        {
+          properties: {
+            width: (naturalWidth * 72) / 96,
+            height: (naturalHeight * 72) / 96,
+            orientation: "portrait",
+            margins: { top: 48, right: 48, bottom: 48, left: 48, header: 20, footer: 20 },
+          },
+          blocks: [
+            {
+              type: "paragraph",
+              properties: {},
+              runs: [{ type: "text", text: "A page sized to the viewport scrolling threshold." }],
+            },
+          ],
+        },
+      ],
+      comments: [],
+      imageParts: {},
+    };
+
+    const resizeCallbacks = countResizeObserverCallbacks();
+    const rendered = renderDocument(dynamicPageDocument, container, {
+      comments: false,
+      zoom: "fit-width",
+    });
+    await expectResizeCallbacksSettle(resizeCallbacks.count);
+    expect(resizeCallbacks.count()).toBeGreaterThan(0);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(
+      document.documentElement.clientWidth + 1,
+    );
+    resizeCallbacks.restore();
+    rendered.destroy();
+    container.remove();
+  });
+
   it("keeps a stable scale inside an outer scroller", async () => {
     const outer = createContainer();
     outer.style.width = "420px";
@@ -425,6 +505,7 @@ describe("sample DOCX in Chromium", () => {
     const container = document.createElement("div");
     container.style.width = "100%";
     outer.append(container);
+    const resizeCallbacks = countResizeObserverCallbacks();
     const rendered = renderDocument(twoShortPageDocument(), container, {
       comments: false,
       zoom: "fit-width",
@@ -435,14 +516,8 @@ describe("sample DOCX in Chromium", () => {
           .querySelector<HTMLElement>(".orim-page-wrap")!
           .style.getPropertyValue("--orim-fit-scale"),
       );
-    await new Promise((resolve) => setTimeout(resolve, 100));
-    const samples = [scale()];
-    for (let index = 0; index < 10; index++) {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-      samples.push(scale());
-    }
-
-    expect(new Set(samples).size).toBe(1);
+    await expectResizeCallbacksSettle(resizeCallbacks.count);
+    expect(resizeCallbacks.count()).toBeGreaterThan(0);
     const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
     const style = getComputedStyle(pagesRoot);
     const available =
@@ -461,7 +536,9 @@ describe("sample DOCX in Chromium", () => {
       outer.style.height = "580px";
       await new Promise((resolve) => setTimeout(resolve, 100));
       expect(scale()).toBeCloseTo(available / naturalWidth, 3);
+      await expectResizeCallbacksSettle(resizeCallbacks.count);
     }
+    resizeCallbacks.restore();
     rendered.destroy();
     outer.remove();
   });
