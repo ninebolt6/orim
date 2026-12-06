@@ -1,7 +1,8 @@
 import type { CellValue } from "./model";
 import { defaultIndexedPalette } from "./colors";
 
-type Condition = { readonly operator: string; readonly value: number };
+type ComparisonOperator = "<=" | ">=" | "<>" | "=" | "<" | ">";
+type Condition = { readonly operator: ComparisonOperator; readonly value: number };
 type FormatToken = {
   readonly kind:
     | "literal"
@@ -119,7 +120,10 @@ const tokenize = (format: string): readonly FormatSection[] => {
       const lower = directive.toLowerCase();
       const conditional = /^(<=|>=|<>|=|<|>)(-?\d+(?:\.\d+)?)$/.exec(directive);
       if (conditional) {
-        section.condition ??= { operator: conditional[1]!, value: Number(conditional[2]) };
+        section.condition ??= {
+          operator: conditional[1] as ComparisonOperator,
+          value: Number(conditional[2]),
+        };
       } else if (lower in namedColors) {
         section.color = namedColors[lower];
       } else {
@@ -215,17 +219,18 @@ const tokenize = (format: string): readonly FormatSection[] => {
   return sections;
 };
 
-const comparisons: Readonly<Record<string, (left: number, right: number) => boolean>> = {
-  ">": (left, right) => left > right,
-  ">=": (left, right) => left >= right,
-  "<": (left, right) => left < right,
-  "<=": (left, right) => left <= right,
-  "=": (left, right) => left === right,
-  "<>": (left, right) => left !== right,
-};
+const comparisons: Readonly<Record<ComparisonOperator, (left: number, right: number) => boolean>> =
+  {
+    ">": (left, right) => left > right,
+    ">=": (left, right) => left >= right,
+    "<": (left, right) => left < right,
+    "<=": (left, right) => left <= right,
+    "=": (left, right) => left === right,
+    "<>": (left, right) => left !== right,
+  };
 
 const matchesCondition = (condition: Condition, value: number): boolean =>
-  comparisons[condition.operator]?.(value, condition.value) ?? false;
+  comparisons[condition.operator](value, condition.value);
 
 const chooseSection = (
   sections: readonly FormatSection[],
@@ -328,9 +333,16 @@ const roundedDecimal = (value: number, places: number): string => {
 const joinTokens = (tokens: readonly FormatToken[]): string =>
   tokens.map((token) => token.value).join("");
 
-const isDateToken = (token: FormatToken): boolean => /^(?:y|m|d|h|sec|pe|j)/.test(token.kind);
+const isDateFormatToken = (token: FormatToken): boolean =>
+  token.kind === "year" ||
+  token.kind === "month" ||
+  token.kind === "day" ||
+  token.kind === "hour" ||
+  token.kind === "second" ||
+  token.kind === "period" ||
+  token.kind === "japaneseDay";
 
-const dateFormat = (tokens: readonly FormatToken[]): boolean => tokens.some(isDateToken);
+const dateFormat = (tokens: readonly FormatToken[]): boolean => tokens.some(isDateFormatToken);
 
 const pad = (value: number | string, length: number): string => {
   return String(value).padStart(length, "0");
@@ -429,8 +441,16 @@ const dateValue = (tokens: readonly FormatToken[], serial: number, date1904: boo
   const nearestDateType = (index: number, direction: -1 | 1): string | undefined => {
     for (let cursor = index + direction; tokens[cursor]; cursor += direction) {
       const token = tokens[cursor]!;
-      if (/^(?:y|m|d|h|sec)/.test(token.kind)) return token.kind;
-      if (/^(?:un|pe|j)/.test(token.kind)) return undefined;
+      if (
+        token.kind === "year" ||
+        token.kind === "month" ||
+        token.kind === "day" ||
+        token.kind === "hour" ||
+        token.kind === "second"
+      )
+        return token.kind;
+      if (token.kind === "unknown" || token.kind === "period" || token.kind === "japaneseDay")
+        return undefined;
     }
     return undefined;
   };

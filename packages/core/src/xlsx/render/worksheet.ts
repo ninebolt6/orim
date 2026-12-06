@@ -1,5 +1,12 @@
 import { validColor } from "../../common/sanitize";
-import { hasValue, type Cell, type CellStyle, type CellValue, type XlsxWorkbook } from "../model";
+import {
+  hasValue,
+  type BorderLine,
+  type Cell,
+  type CellStyle,
+  type CellValue,
+  type XlsxWorkbook,
+} from "../model";
 import { columnName } from "../ref";
 import { computeLayout, HEADER_WIDTH, layoutKey, visibleSpan } from "../layout";
 import { formatCellValue } from "../format";
@@ -14,17 +21,21 @@ export interface RenderedWorksheet {
   destroy(): void;
 }
 
-const borderStyle = (line: string): { width: number; style: string } => ({
-  width: line === "thick" || line === "double" ? 3 : line.startsWith("medium") ? 2 : 1,
-  style:
-    line === "double"
-      ? "double"
-      : line === "dotted"
-        ? "dotted"
-        : line.includes("ash")
-          ? "dashed"
-          : "solid",
-});
+const borderStyles: Readonly<Record<BorderLine, { width: number; style: string }>> = {
+  thin: { width: 1, style: "solid" },
+  medium: { width: 2, style: "solid" },
+  thick: { width: 3, style: "solid" },
+  dashed: { width: 1, style: "dashed" },
+  dotted: { width: 1, style: "dotted" },
+  double: { width: 3, style: "double" },
+  hair: { width: 1, style: "solid" },
+  mediumDashed: { width: 2, style: "dashed" },
+  dashDot: { width: 1, style: "dashed" },
+  mediumDashDot: { width: 2, style: "dashed" },
+  dashDotDot: { width: 1, style: "dashed" },
+  mediumDashDotDot: { width: 2, style: "dashed" },
+  slantDashDot: { width: 1, style: "dashed" },
+};
 
 const fontFamily = (name: string | undefined): string | undefined => {
   if (!name) return undefined;
@@ -58,7 +69,7 @@ const setBorder = (
   border: CellStyle["border"][keyof CellStyle["border"]],
 ): void => {
   if (!border) return;
-  const style = borderStyle(border.line);
+  const style = borderStyles[border.line];
   const color = validColor(border.color) ?? "#000000";
   cell.style.setProperty(`border-${side}`, `${style.width}px ${style.style} ${color}`);
 };
