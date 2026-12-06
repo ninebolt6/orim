@@ -26,6 +26,31 @@ describe("ZIP reader", () => {
     expect(await openZip(new Uint8Array(deflated)).text("deflated.txt")).toBe("deflated content");
   });
 
+  it("rejects stored and deflated entries whose CRC does not match", async () => {
+    const stored = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const storedLocal = findSignature(stored, 0x04034b50);
+    const storedView = new DataView(stored.buffer, stored.byteOffset, stored.byteLength);
+    const storedData =
+      storedLocal +
+      30 +
+      storedView.getUint16(storedLocal + 26, true) +
+      storedView.getUint16(storedLocal + 28, true);
+    stored[storedData]! ^= 0xff;
+    await expect(openZip(stored).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP entry CRC: file.txt",
+    );
+
+    const deflated = new Uint8Array(
+      zipSync({ "file.txt": strToU8("deflated content") }, { level: 6 }),
+    );
+    const central = findSignature(deflated, 0x02014b50);
+    const view = new DataView(deflated.buffer, deflated.byteOffset, deflated.byteLength);
+    view.setUint32(central + 16, view.getUint32(central + 16, true) ^ 1, true);
+    await expect(openZip(deflated).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP entry CRC: file.txt",
+    );
+  });
+
   it("reports a missing file clearly", async () => {
     const archive = openZip(new Uint8Array(zipSync({ "present.txt": strToU8("ok") })));
     await expect(archive.read("missing.txt")).rejects.toThrow("ZIP entry not found: missing.txt");
