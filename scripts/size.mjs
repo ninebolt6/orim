@@ -1,5 +1,6 @@
-import { readFileSync, readdirSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
 import { gzipSync } from "node:zlib";
 import { build, minifySync } from "vite-plus";
 
@@ -7,14 +8,15 @@ const assets = (directory) =>
   readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) return assets(path);
-    return /\.(?:js|css)$/.test(entry.name) ? [path] : [];
+    return entry.name.endsWith(".js") ? [path] : [];
   });
 
 const gzip = (content) => gzipSync(content).byteLength;
-const coreDist = resolve("packages/core/dist/index.js");
-const measureConsumer = async (name, exports, budget) => {
+
+const measureConsumer = async (name, exports) => {
   const entryId = resolve(`virtual:orim-${name}`);
   const virtualEntryId = `\0${entryId}`;
+  const coreDist = resolve("packages/core/dist/index.js");
   const source = `export { ${exports.join(", ")} } from ${JSON.stringify(coreDist)};`;
   const result = await build({
     configFile: false,
@@ -43,51 +45,66 @@ const measureConsumer = async (name, exports, budget) => {
     mangle: true,
   });
   if (minified.errors.length) throw minified.errors[0];
-  const size = gzip(minified.code);
-  console.log(
-    `${name} consumer bundle: ${size.toLocaleString()} bytes gzip (budget ${budget.toLocaleString()})`,
-  );
-  return size > budget;
+  return gzip(minified.code);
 };
 
-const packages = [
-  { name: "@orim/core", directory: "packages/core/dist", budget: 44 * 1024 },
-  { name: "@orim/react", directory: "packages/react/dist", budget: 2 * 1024 },
-];
-let failed = false;
-for (const pkg of packages) {
-  const files = assets(pkg.directory).filter((file) => file.endsWith(".js"));
-  if (files.length === 0)
-    throw new Error(`No packed JavaScript found in ${pkg.directory}; run pnpm run build first.`);
-  const total = files.reduce((sum, file) => sum + gzip(readFileSync(file)), 0);
-  console.log(
-    `${pkg.name} dist JS: ${total.toLocaleString()} bytes gzip (budget ${pkg.budget.toLocaleString()})`,
-  );
-  if (total > pkg.budget) failed = true;
-}
-const docxFailed = await measureConsumer(
-  "DOCX",
-  ["parseDocx", "renderDocument", "renderDocx"],
-  20 * 1024,
-);
-const xlsxFailed = await measureConsumer(
-  "XLSX",
-  ["parseXlsx", "renderWorkbook", "renderXlsx"],
-  15.5 * 1024,
-);
-const pptxFailed = await measureConsumer(
-  "PPTX",
-  ["parsePptx", "renderPresentation", "renderPptx"],
-  17.25 * 1024,
-);
-failed = failed || docxFailed || xlsxFailed || pptxFailed;
-for (const [name, path, budget] of [
-  ["docx.css", "packages/core/dist/docx.css", 4 * 1024],
-  ["xlsx.css", "packages/core/dist/xlsx.css", 2 * 1024],
-  ["pptx.css", "packages/core/dist/pptx.css", 1024],
-]) {
-  const size = gzip(readFileSync(path));
-  console.log(`${name}: ${size.toLocaleString()} bytes gzip (budget ${budget.toLocaleString()})`);
-  if (size > budget) failed = true;
-}
-if (failed) process.exitCode = 1;
+const measure = async (allowMissing) => {
+  const measurements = [];
+  const add = (name, bytes) => {
+    measurements.push({ name, bytes });
+    console.log(`${name}: ${bytes.toLocaleString()} bytes gzip`);
+  };
+
+  for (const pkg of [
+    { name: "@orim/core", directory: "packages/core/dist" },
+    { name: "@orim/react", directory: "packages/react/dist" },
+  ]) {
+    const directory = resolve(pkg.directory);
+    const files = existsSync(directory) ? assets(directory) : [];
+    if (files.length === 0) {
+      if (!allowMissing)
+        throw new Error(`No packed JavaScript found in ${directory}; run pnpm run build first.`);
+      continue;
+    }
+    add(
+      `${pkg.name} dist JS`,
+      files.reduce((sum, file) => sum + gzip(readFileSync(file)), 0),
+    );
+  }
+
+  const addConsumer = async (name, exports) => {
+    try {
+      add(name, await measureConsumer(name, exports));
+    } catch (error) {
+      const missingExports =
+        Array.isArray(error?.errors) &&
+        error.errors.length > 0 &&
+        error.errors.every((item) => item.code === "MISSING_EXPORT");
+      if (!allowMissing || !missingExports) throw error;
+    }
+  };
+  await addConsumer("DOCX consumer bundle", ["parseDocx", "renderDocument", "renderDocx"]);
+  await addConsumer("XLSX consumer bundle", ["parseXlsx", "renderWorkbook", "renderXlsx"]);
+  await addConsumer("PPTX consumer bundle", ["parsePptx", "renderPresentation", "renderPptx"]);
+
+  for (const [name, path] of [
+    ["docx.css", "packages/core/dist/docx.css"],
+    ["xlsx.css", "packages/core/dist/xlsx.css"],
+    ["pptx.css", "packages/core/dist/pptx.css"],
+  ]) {
+    const file = resolve(path);
+    if (allowMissing && !existsSync(file)) continue;
+    add(name, gzip(readFileSync(file)));
+  }
+  return measurements;
+};
+
+const { values } = parseArgs({
+  options: {
+    "allow-missing": { type: "boolean" },
+    json: { type: "string" },
+  },
+});
+
+const measurements = await measure(values["allow-missing"]);
+if (values.json) writeFileSync(values.json, `${JSON.stringify(measurements, null, 2)}\n`);
