@@ -107,7 +107,7 @@ export const renderDocument = (
     const style = getComputedStyle(pagesRoot);
     const measureAvailable = (): number =>
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const applyScaleWidth = (): void => {
+    const applyScale = (): void => {
       if (fitToWidth && scaleWidth === undefined) return;
       for (const page of renderedPages) {
         const naturalWidth = naturalPageWidth(page, context.comments);
@@ -121,7 +121,7 @@ export const renderDocument = (
       }
     };
     if (!fitToWidth) {
-      applyScaleWidth();
+      applyScale();
       return;
     }
     const available = measureAvailable();
@@ -129,11 +129,11 @@ export const renderDocument = (
       scaleWidth = available;
     } else if (available > scaleWidth + 0.5) {
       scaleWidth = available;
-      applyScaleWidth();
+      applyScale();
       const probedAvailable = measureAvailable();
       if (probedAvailable < available - 0.5) scaleWidth = probedAvailable;
     }
-    applyScaleWidth();
+    applyScale();
   };
   const scheduleScaleUpdate = (): void => {
     if (!fitToWidth || scaleUpdateFrame !== undefined) return;
