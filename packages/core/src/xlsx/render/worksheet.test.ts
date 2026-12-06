@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { CellStyle, Worksheet, XlsxWorkbook } from "../model";
+import type { BorderLine, CellStyle, Worksheet, XlsxWorkbook } from "../model";
 import { MAX_COLUMNS, MAX_ROWS } from "../layout";
 import { renderWorksheet } from "./worksheet";
 
@@ -196,6 +196,31 @@ describe("XLSX worksheet rendering", () => {
     rendered.destroy();
   });
 
+  it("falls back for out-of-contract border lines", () => {
+    const malformed: CellStyle = {
+      ...style,
+      border: {
+        bottom: { line: "mediumDashUnknown" as BorderLine, color: "#112233" },
+      },
+    };
+    const worksheet = makeSheet({
+      rows: [
+        {
+          index: 0,
+          hidden: false,
+          cells: [{ column: 0, value: { type: "empty" }, style: malformed }],
+        },
+      ],
+    });
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
+
+    const cell = container.querySelector<HTMLTableCellElement>("tbody td")!;
+    expect(cell.style.borderBottom).toContain("2px");
+    expect(cell.style.borderBottom).toContain("dashed");
+    rendered.destroy();
+  });
+
   it("renders untrusted text literally and rejects unsafe colors and links", () => {
     const worksheet = makeSheet({
       name: '<img src=x onerror="alert(1)">',
@@ -269,7 +294,7 @@ describe("XLSX worksheet rendering", () => {
     expect(container.textContent).toContain("Showing the first 100 rows and 200 columns.");
     expect(container.textContent).not.toContain("outside");
     rendered.destroy();
-  }, 15000);
+  });
 
   it("keeps overlapping merges from occupying cells twice", () => {
     const worksheet = makeSheet({

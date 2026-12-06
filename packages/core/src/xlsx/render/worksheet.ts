@@ -37,6 +37,16 @@ const borderStyles: Readonly<Record<BorderLine, { width: number; style: string }
   slantDashDot: { width: 1, style: "dashed" },
 };
 
+const isBorderLine = (value: string): value is BorderLine => Object.hasOwn(borderStyles, value);
+
+const borderStyle = (line: string): { width: number; style: string } => {
+  if (isBorderLine(line)) return borderStyles[line];
+  return {
+    width: line.startsWith("medium") ? 2 : 1,
+    style: line.includes("ash") ? "dashed" : "solid",
+  };
+};
+
 const fontFamily = (name: string | undefined): string | undefined => {
   if (!name) return undefined;
   const clean = name.replace(/[\r\n"\\]/g, "");
@@ -69,7 +79,7 @@ const setBorder = (
   border: CellStyle["border"][keyof CellStyle["border"]],
 ): void => {
   if (!border) return;
-  const style = borderStyles[border.line];
+  const style = borderStyle(border.line);
   const color = validColor(border.color) ?? "#000000";
   cell.style.setProperty(`border-${side}`, `${style.width}px ${style.style} ${color}`);
 };
