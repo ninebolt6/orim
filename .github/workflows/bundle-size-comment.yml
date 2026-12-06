@@ -6,11 +6,23 @@ on:
 jobs:
   comment:
     runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: bundle-size-report
-      - uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      - name: Read current pull request head
+        id: current-head
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.number }}
+        run: |
+          current_head=$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .head.sha)
+          echo "sha=$current_head" >> "$GITHUB_OUTPUT"
+      - if: steps.current-head.outputs.sha == github.event.pull_request.head.sha
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: bundle-size
           path: bundle-size-report.md
