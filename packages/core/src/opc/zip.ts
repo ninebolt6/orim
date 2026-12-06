@@ -113,6 +113,7 @@ export interface ZipArchive {
 
 type CentralEntry = {
   readonly name: string;
+  readonly nameBytes: Uint8Array;
   readonly method: number;
   readonly crc: number;
   readonly size: number;
@@ -185,14 +186,13 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     }
     const entryLength = CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength + extraLength + commentLength;
     if (cursor + entryLength > directoryEnd) throw new Error("Invalid ZIP central directory.");
-    const name = decoder.decode(
-      bytes.subarray(
-        cursor + CENTRAL_DIRECTORY_HEADER_LENGTH,
-        cursor + CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength,
-      ),
+    const nameBytes = bytes.subarray(
+      cursor + CENTRAL_DIRECTORY_HEADER_LENGTH,
+      cursor + CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength,
     );
     const entry = {
-      name,
+      name: decoder.decode(nameBytes),
+      nameBytes,
       method,
       crc,
       size,
@@ -201,7 +201,7 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
       dataDescriptor: (flags & 8) !== 0,
     };
     centralEntries.push(entry);
-    entries.set(name, entry);
+    entries.set(entry.name, entry);
     cursor += entryLength;
   }
 
@@ -237,6 +237,12 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
         if (nameLength + extraLength > bytes.byteLength - dataOffset)
           throw new Error(`Invalid ZIP local header: ${entry.name}`);
         const dataStart = dataOffset + nameLength + extraLength;
+        const nameBytes = bytes.subarray(dataOffset, dataOffset + nameLength);
+        if (
+          nameBytes.length !== entry.nameBytes.length ||
+          entry.nameBytes.some((byte, index) => nameBytes[index] !== byte)
+        )
+          throw new Error(`Invalid ZIP local header name: ${entry.name}`);
         const dataEnd = dataStart + entry.compressedSize;
         const descriptorLength = dataDescriptorLength(entry, dataEnd);
         if (entry.compressedSize + descriptorLength > directoryOffset - dataStart)

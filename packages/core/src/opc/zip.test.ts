@@ -176,6 +176,15 @@ describe("ZIP reader", () => {
     );
   });
 
+  it("rejects local header names that differ from the central directory", async () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const local = findSignature(bytes, 0x04034b50);
+    bytes[local + 30] = "X".charCodeAt(0);
+    await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP local header name: file.txt",
+    );
+  });
+
   it("rejects entry data outside the archive", async () => {
     const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
     const central = findSignature(bytes, 0x02014b50);
@@ -229,6 +238,9 @@ describe("ZIP reader", () => {
     const centrals = findSignatures(bytes, 0x02014b50);
     const firstLocal = findSignature(bytes, 0x04034b50);
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // Duplicate the second name so filename validation does not preempt the overlap check.
+    bytes[firstLocal + 30] = "b".charCodeAt(0);
+    bytes[centrals[0]! + 46] = "b".charCodeAt(0);
     view.setUint32(centrals[1]! + 42, firstLocal, true);
     await expect(openZip(bytes).read("b.txt")).rejects.toThrow("Invalid ZIP: overlapping entries.");
   });
