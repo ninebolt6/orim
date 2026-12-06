@@ -50,7 +50,6 @@ const normalize = (path: string): string => {
 };
 
 const hasParserError = (doc: Document): boolean => {
-  if (doc.documentElement?.localName === "parsererror") return true;
   const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT);
   for (let node = walker.nextNode(); node; node = walker.nextNode())
     if ((node as Element).localName === "parsererror") return true;
