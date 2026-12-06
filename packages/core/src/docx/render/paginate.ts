@@ -154,7 +154,6 @@ const splitTable = (table: HTMLTableElement, page: Page, newPage: () => Page): P
         break;
       }
       continuedRows.shift();
-      keep++;
     }
     if (overflows(currentTable, currentPage) && currentPage.content.childElementCount > 1) {
       for (const row of originalRows) {
