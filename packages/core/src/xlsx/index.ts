@@ -1,7 +1,12 @@
 export { parseXlsx } from "./parse";
 export { renderXlsx, renderWorkbook } from "./render/workbook";
 export { renderWorksheet } from "./render/worksheet";
-export type { RenderedWorkbook, RenderWorkbookOptions, RenderXlsxOptions } from "./render/workbook";
+export type {
+  RenderedWorkbook,
+  RenderWorkbookOptions,
+  RenderXlsxOptions,
+  UpdateWorkbookOptions,
+} from "./render/workbook";
 export type { RenderedWorksheet } from "./render/worksheet";
 export type {
   Alignment,

@@ -13,20 +13,27 @@ import type { OfficeSource } from "../../source";
 
 export type ChangesMode = "markup" | "final" | "original";
 
-export interface RenderDocumentOptions {
-  changes?: ChangesMode;
-  comments?: boolean;
-  /** Page zoom: `"fit-width"` scales wide pages down to the container; a number is a fixed scale. Render-time only. */
-  zoom?: number | "fit-width";
+/** Document rendering options that can be merged into an existing render handle. */
+export interface UpdateDocumentOptions {
+  readonly changes?: ChangesMode;
+  readonly comments?: boolean;
+}
+
+export interface RenderDocumentOptions extends UpdateDocumentOptions {
+  /** Page zoom: `"fit-width"` scales wide pages down to the container; a number is a fixed scale. Mount-time only. */
+  readonly zoom?: number | "fit-width";
 }
 
 export interface RenderDocxOptions extends RenderDocumentOptions {
-  signal?: AbortSignal;
+  /** Cancels creation before a handle exists; it does not affect a mounted render. */
+  readonly signal?: AbortSignal;
 }
 
 export interface RenderedDocument {
   readonly document: DocxDocument;
-  update(options: { changes?: ChangesMode; comments?: boolean }): void;
+  /** Merges updateable options; omitted values keep their current state. No-op after `destroy()`. */
+  update(options: UpdateDocumentOptions): void;
+  /** Idempotently removes the renderer-owned root and resources. */
   destroy(): void;
 }
 
@@ -209,7 +216,12 @@ export const renderDocument = (
         const comments = next.comments ?? context.comments;
         if (changes === context.changes && comments === context.comments) return;
         context = { ...context, changes, comments };
-        draw();
+        try {
+          draw();
+        } catch (error) {
+          lease.cancel();
+          throw error;
+        }
       },
     };
   } catch (error) {

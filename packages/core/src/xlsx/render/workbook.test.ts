@@ -88,6 +88,45 @@ describe("XLSX workbook rendering", () => {
     expect(container.childElementCount).toBe(0);
   });
 
+  it("leaves the current sheet intact when update validation fails", () => {
+    const container = document.createElement("div");
+    const rendered = renderWorkbook(
+      workbook([worksheet("First"), worksheet("Hidden", "hidden"), worksheet("Data")]),
+      container,
+    );
+
+    rendered.update({});
+    expect(rendered.sheetIndex).toBe(0);
+    expect(() => rendered.update({ sheetIndex: 1 })).toThrow(RangeError);
+    expect(rendered.sheetIndex).toBe(0);
+    expect(container.querySelector(".orim-xlsx-book")).not.toBeNull();
+
+    rendered.update({ sheetIndex: 2 });
+    expect(rendered.sheetIndex).toBe(2);
+    rendered.destroy();
+  });
+
+  it("destroys the handle when an update redraw fails", () => {
+    const container = document.createElement("div");
+    const malformed = { ...worksheet("Broken"), rows: undefined as never };
+    const rendered = renderWorkbook(workbook([worksheet("Stable"), malformed]), container);
+
+    expect(() => rendered.update({ sheetIndex: 1 })).toThrow();
+    expect(container.childElementCount).toBe(0);
+    expect(() => rendered.update({ sheetIndex: 0 })).not.toThrow();
+    rendered.destroy();
+  });
+
+  it("destroys idempotently and treats update after destroy as a no-op", () => {
+    const container = document.createElement("div");
+    const rendered = renderWorkbook(workbook([worksheet("First")]), container);
+
+    rendered.destroy();
+    rendered.destroy();
+    expect(() => rendered.update({ sheetIndex: 0 })).not.toThrow();
+    expect(container.childElementCount).toBe(0);
+  });
+
   it("renders a no-visible-worksheets notice for a model without visible sheets", () => {
     const container = document.createElement("div");
     const rendered = renderWorkbook(

@@ -18,17 +18,24 @@ import { geometryPaths } from "./geometry";
 import { border, fillBackground, lineColor, pt, type RenderContext } from "./style";
 import { renderParagraphs, renderTextBody } from "./text";
 
-export interface RenderPresentationOptions {
+/** Presentation rendering options that can be merged into an existing render handle. */
+export interface UpdatePresentationOptions {
   /** Render slides marked hidden in the deck. Defaults to `false`. */
   readonly hiddenSlides?: boolean;
 }
 
+export interface RenderPresentationOptions extends UpdatePresentationOptions {}
+
 export interface RenderPptxOptions extends RenderPresentationOptions {
+  /** Cancels creation before a handle exists; it does not affect a mounted render. */
   readonly signal?: AbortSignal;
 }
 
 export interface RenderedPresentation {
   readonly presentation: PptxPresentation;
+  /** Merges updateable options; omitted values keep their current state. No-op after `destroy()`. */
+  update(next: UpdatePresentationOptions): void;
+  /** Idempotently removes the renderer-owned root and resources. */
   destroy(): void;
 }
 
@@ -300,6 +307,7 @@ export const renderPresentation = (
   options: RenderPresentationOptions = {},
 ): RenderedPresentation => {
   const urls = createObjectUrls();
+  let hiddenSlides = options.hiddenSlides ?? false;
   let root: HTMLDivElement | undefined;
   const lease = acquireContainerLease(container, () => {
     root?.remove();
@@ -313,28 +321,47 @@ export const renderPresentation = (
     root.className = "orim-pptx";
     const frame: Bounds = { x: 0, y: 0, width: presentation.width, height: presentation.height };
     const sections = new Map<number, HTMLElement>();
-    for (const slide of presentation.slides) {
-      if (slide.hidden && !options.hiddenSlides) continue;
-      const section = document.createElement("section");
-      section.className = "orim-pptx-slide";
-      section.setAttribute("aria-label", `Slide ${slide.number}`);
-      section.dataset.slide = String(slide.number);
-      section.style.aspectRatio = `${presentation.width} / ${presentation.height}`;
-      section.style.setProperty("--orim-pptx-width", String(presentation.width));
-      const background = fillBackground(slide.background, context);
-      if (background) section.style.background = background;
-      for (const item of slide.elements) section.append(renderElement(item, frame, context));
-      sections.set(slide.number, section);
-      root.append(section);
-    }
+    const draw = (): void => {
+      sections.clear();
+      root!.replaceChildren();
+      for (const slide of presentation.slides) {
+        if (slide.hidden && !hiddenSlides) continue;
+        const section = document.createElement("section");
+        section.className = "orim-pptx-slide";
+        section.setAttribute("aria-label", `Slide ${slide.number}`);
+        section.dataset.slide = String(slide.number);
+        section.style.aspectRatio = `${presentation.width} / ${presentation.height}`;
+        section.style.setProperty("--orim-pptx-width", String(presentation.width));
+        const background = fillBackground(slide.background, context);
+        if (background) section.style.background = background;
+        for (const item of slide.elements) section.append(renderElement(item, frame, context));
+        sections.set(slide.number, section);
+        root!.append(section);
+      }
+    };
     root.addEventListener("click", (event) => {
       const link = (event.target as Element | null)?.closest?.("a[href^='#slide-']");
       if (!link) return;
       event.preventDefault();
       sections.get(Number(link.getAttribute("href")?.slice(7)))?.scrollIntoView();
     });
+    draw();
     container.append(root);
-    return { presentation, destroy: () => lease.cancel() };
+    return {
+      presentation,
+      update(next) {
+        if (!lease.active || next.hiddenSlides === undefined) return;
+        if (next.hiddenSlides === hiddenSlides) return;
+        hiddenSlides = next.hiddenSlides;
+        try {
+          draw();
+        } catch (error) {
+          lease.cancel();
+          throw error;
+        }
+      },
+      destroy: () => lease.cancel(),
+    };
   } catch (error) {
     lease.cancel();
     throw error;

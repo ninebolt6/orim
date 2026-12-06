@@ -108,6 +108,44 @@ describe("PPTX rendering", () => {
     expect(scroll).toHaveBeenCalled();
   });
 
+  it("merges hidden-slide updates without recreating the renderer root", () => {
+    const container = document.createElement("div");
+    const rendered = renderPresentation(presentation([slide(1), slide(2, true)]), container);
+    const root = container.querySelector(".orim-pptx");
+
+    expect(container.querySelectorAll(".orim-pptx-slide")).toHaveLength(1);
+    rendered.update({});
+    expect(container.querySelectorAll(".orim-pptx-slide")).toHaveLength(1);
+    rendered.update({ hiddenSlides: true });
+
+    expect(container.querySelector(".orim-pptx")).toBe(root);
+    expect(container.querySelectorAll(".orim-pptx-slide")).toHaveLength(2);
+    rendered.update({ hiddenSlides: false });
+    expect(container.querySelectorAll(".orim-pptx-slide")).toHaveLength(1);
+    rendered.destroy();
+  });
+
+  it("destroys the handle when an update redraw fails", () => {
+    const container = document.createElement("div");
+    const malformed = { ...slide(2, true), elements: undefined as never };
+    const rendered = renderPresentation(presentation([slide(1), malformed]), container);
+
+    expect(() => rendered.update({ hiddenSlides: true })).toThrow();
+    expect(container.childElementCount).toBe(0);
+    expect(() => rendered.update({ hiddenSlides: false })).not.toThrow();
+    rendered.destroy();
+  });
+
+  it("destroys idempotently and treats update after destroy as a no-op", () => {
+    const container = document.createElement("div");
+    const rendered = renderPresentation(presentation([slide(1), slide(2, true)]), container);
+
+    rendered.destroy();
+    rendered.destroy();
+    expect(() => rendered.update({ hiddenSlides: true })).not.toThrow();
+    expect(container.childElementCount).toBe(0);
+  });
+
   it("revokes media URLs on destroy and when the container is reused", async () => {
     const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:image");
     const revoke = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
@@ -181,6 +219,14 @@ describe("PPTX rendering", () => {
     const rendered = await renderPptx(bytes, container);
     expect(container.textContent).toBe("Hi");
     expect(rendered.presentation).toEqual(await parsePptx(bytes));
+    const mountedContainer = document.createElement("div");
+    const mountedController = new AbortController();
+    const mounted = await renderPptx(bytes, mountedContainer, { signal: mountedController.signal });
+    mountedController.abort();
+    expect(mountedContainer.querySelector(".orim-pptx")).not.toBeNull();
+    mounted.destroy();
+    expect(mountedContainer.childElementCount).toBe(0);
+
     const controller = new AbortController();
     controller.abort();
     await expect(renderPptx(bytes, container, { signal: controller.signal })).rejects.toMatchObject(

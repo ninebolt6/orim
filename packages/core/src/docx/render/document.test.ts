@@ -86,6 +86,57 @@ describe("DOCX renderer", () => {
     expect(container.childElementCount).toBe(0);
   });
 
+  it("merges partial updates into the current view options", () => {
+    const source = model("visible");
+    const visibleCommented: DocxDocument = {
+      ...source,
+      sections: source.sections.map((section) => ({
+        ...section,
+        blocks: section.blocks.map((block) =>
+          block.type === "paragraph"
+            ? { ...block, runs: [{ type: "text" as const, text: "visible", comments: ["0"] }] }
+            : block,
+        ),
+      })),
+    };
+    const container = document.createElement("div");
+    const rendered = renderDocument(visibleCommented, container);
+
+    rendered.update({ changes: "final" });
+    expect(container.querySelector(".orim-root")?.classList.contains("orim-final")).toBe(true);
+    expect(container.querySelector(".orim-comment")).not.toBeNull();
+
+    rendered.update({ comments: false });
+    expect(container.querySelector(".orim-root")?.classList.contains("orim-final")).toBe(true);
+    expect(container.querySelector(".orim-comment")).toBeNull();
+    rendered.destroy();
+  });
+
+  it("treats update after destroy as a no-op", () => {
+    const container = document.createElement("div");
+    const rendered = renderDocument(model("destroyed"), container);
+    rendered.destroy();
+
+    expect(() => rendered.update({ changes: "final", comments: false })).not.toThrow();
+    expect(container.childElementCount).toBe(0);
+  });
+
+  it("destroys the handle when an update redraw fails", () => {
+    const source = model("stable before failure");
+    const malformed: DocxDocument = {
+      ...source,
+      comments: [{ ...source.comments[0], paragraphs: undefined as never }],
+    };
+    const container = document.createElement("div");
+    const rendered = renderDocument(malformed, container, { comments: false });
+
+    expect(container.querySelector(".orim-root")).not.toBeNull();
+    expect(() => rendered.update({ comments: true })).toThrow();
+    expect(container.childElementCount).toBe(0);
+    expect(() => rendered.update({ comments: false })).not.toThrow();
+    rendered.destroy();
+  });
+
   it("toggles tracked-change modes and only creates safe links", async () => {
     const container = document.createElement("div");
     const rendered = renderDocument(model("deleted"), container);

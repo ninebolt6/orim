@@ -78,6 +78,16 @@ describe("XLSX worksheet rendering", () => {
     rendered.destroy();
   });
 
+  it("destroys a worksheet idempotently", () => {
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(makeSheet({})), 0, container);
+
+    rendered.destroy();
+    rendered.destroy();
+
+    expect(container.childElementCount).toBe(0);
+  });
+
   it("adds accessible resize handles only to visible column headers", () => {
     const container = document.createElement("div");
     const worksheet = makeSheet({

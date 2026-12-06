@@ -18,6 +18,7 @@ const MIN_COLUMN_WIDTH = 8;
 export interface RenderedWorksheet {
   readonly workbook: XlsxWorkbook;
   readonly sheetIndex: number;
+  /** Idempotently removes the renderer-owned root and resources. */
   destroy(): void;
 }
 

@@ -45,4 +45,37 @@ describe("sample PPTX in Chromium", () => {
     rendered.destroy();
     container.remove();
   });
+
+  it("updates hidden-slide visibility without replacing the renderer root", () => {
+    const container = document.createElement("div");
+    container.style.width = "600px";
+    document.body.append(container);
+    const rendered = renderPresentation(
+      {
+        width: 400,
+        height: 300,
+        slides: [
+          { number: 1, hidden: false, elements: [] },
+          { number: 2, hidden: true, elements: [] },
+        ],
+        media: {},
+      },
+      container,
+    );
+    const root = container.querySelector(".orim-pptx");
+
+    expect(container.querySelectorAll(".orim-pptx-slide")).toHaveLength(1);
+    rendered.update({ hiddenSlides: true });
+
+    expect(container.querySelector(".orim-pptx")).toBe(root);
+    const slides = container.querySelectorAll<HTMLElement>(".orim-pptx-slide");
+    expect(slides).toHaveLength(2);
+    for (const slide of slides) {
+      const box = slide.getBoundingClientRect();
+      expect(box.width).toBeCloseTo(600, 0);
+      expect(box.height).toBeCloseTo(450, 0);
+    }
+    rendered.destroy();
+    container.remove();
+  });
 });

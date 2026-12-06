@@ -5,6 +5,7 @@ export {
   type RenderedPresentation,
   type RenderPptxOptions,
   type RenderPresentationOptions,
+  type UpdatePresentationOptions,
 } from "./render/presentation";
 export type {
   Bounds,
