@@ -12,24 +12,6 @@ allowed-tools:
 
 Use this for changes to DOM rendering, renderer CSS, pagination, zoom, scrolling, or resize behavior. happy-dom tests cannot verify real browser layout, and a page that merely loads is not verification.
 
-## Required local gates
-
-Run these before handoff:
-
-```sh
-pnpm exec vp check
-pnpm run typecheck
-pnpm exec vp test
-```
-
-When library or runtime output changes, also run:
-
-```sh
-pnpm exec vp run -r build && node scripts/size.mjs
-```
-
-`pnpm exec vp check` does not replace the workspace `pnpm run typecheck` script; CI runs both.
-
 ## Automated Chromium coverage
 
 Put layout assertions in `*.browser.test.ts` files. The `browser` test project runs real Chromium; happy-dom tests are for parsing and logic that does not depend on layout.

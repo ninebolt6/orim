@@ -8,7 +8,7 @@ This project uses Vite+, a unified toolchain for the web. Vite+ is available loc
 
 # Verification
 
-- Verify DOM rendering, layout, scrolling, zoom, and pagination changes in real Chromium by following [.agents/skills/browser-verify/SKILL.md](.agents/skills/browser-verify/SKILL.md). Scrollbar-sensitive regressions require headed Chromium; headless Chromium can report zero-width scrollbars.
+- Verify DOM rendering, layout, scrolling, zoom, and pagination changes in real Chromium by following [.agents/skills/browser-verify/SKILL.md](.agents/skills/browser-verify/SKILL.md).
 
 # orim notes
 
