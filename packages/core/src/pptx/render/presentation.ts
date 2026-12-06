@@ -259,46 +259,69 @@ const renderTable = (table: TableElement, element: HTMLElement, context: RenderC
   element.append(grid);
 };
 
+type RenderElementWork = {
+  readonly item: SlideElement;
+  readonly frame: Bounds;
+  readonly parent?: HTMLElement;
+};
+
 const renderElement = (item: SlideElement, frame: Bounds, context: RenderContext): HTMLElement => {
-  const href = safeHref(item.href);
-  const element = document.createElement(href ? "a" : "div");
-  if (href && element instanceof HTMLAnchorElement) {
-    element.href = href;
-    if (!href.startsWith("#")) element.rel = "noopener noreferrer";
-  }
-  element.className = `orim-pptx-element orim-pptx-${item.kind}`;
-  if (item.name) element.dataset.name = item.name;
-  const { x, y, width, height, rotation } = item.transform;
-  element.style.left = percent(frame.width ? (x - frame.x) / frame.width : 0);
-  element.style.top = percent(frame.height ? (y - frame.y) / frame.height : 0);
-  element.style.width = percent(frame.width ? width / frame.width : 0);
-  element.style.height = percent(frame.height ? height / frame.height : 0);
-  if (rotation) element.style.transform = `rotate(${Number(rotation.toFixed(3))}deg)`;
-  switch (item.kind) {
-    case "shape": {
-      const geometry = renderGeometry(item, item.fill, item.line, context);
-      flip(geometry, item.transform.flipH, item.transform.flipV);
-      element.append(geometry);
-      if (item.text?.paragraphs.some((paragraph) => paragraph.runs.length))
-        element.append(renderTextBody(item.text));
-      break;
+  let root!: HTMLElement;
+  const work: RenderElementWork[] = [{ item, frame }];
+  while (work.length) {
+    const current = work.pop()!;
+    const currentItem = current.item;
+    const currentFrame = current.frame;
+    const href = safeHref(currentItem.href);
+    const element = document.createElement(href ? "a" : "div");
+    if (href && element instanceof HTMLAnchorElement) {
+      element.href = href;
+      if (!href.startsWith("#")) element.rel = "noopener noreferrer";
     }
-    case "picture":
-      renderPicture(item, element, context);
-      break;
-    case "group": {
-      const scale = item.transform.flipH || item.transform.flipV;
-      if (scale)
-        element.style.transform = `${element.style.transform} scale(${item.transform.flipH ? -1 : 1}, ${item.transform.flipV ? -1 : 1})`;
-      for (const child of item.children)
-        element.append(renderElement(child, item.childBounds, context));
-      break;
+    element.className = `orim-pptx-element orim-pptx-${currentItem.kind}`;
+    if (currentItem.name) element.dataset.name = currentItem.name;
+    const { x, y, width, height, rotation } = currentItem.transform;
+    element.style.left = percent(
+      currentFrame.width ? (x - currentFrame.x) / currentFrame.width : 0,
+    );
+    element.style.top = percent(
+      currentFrame.height ? (y - currentFrame.y) / currentFrame.height : 0,
+    );
+    element.style.width = percent(currentFrame.width ? width / currentFrame.width : 0);
+    element.style.height = percent(currentFrame.height ? height / currentFrame.height : 0);
+    if (rotation) element.style.transform = `rotate(${Number(rotation.toFixed(3))}deg)`;
+    if (current.parent) current.parent.append(element);
+    else root = element;
+    switch (currentItem.kind) {
+      case "shape": {
+        const geometry = renderGeometry(currentItem, currentItem.fill, currentItem.line, context);
+        flip(geometry, currentItem.transform.flipH, currentItem.transform.flipV);
+        element.append(geometry);
+        if (currentItem.text?.paragraphs.some((paragraph) => paragraph.runs.length))
+          element.append(renderTextBody(currentItem.text));
+        break;
+      }
+      case "picture":
+        renderPicture(currentItem, element, context);
+        break;
+      case "group": {
+        const scale = currentItem.transform.flipH || currentItem.transform.flipV;
+        if (scale)
+          element.style.transform = `${element.style.transform} scale(${currentItem.transform.flipH ? -1 : 1}, ${currentItem.transform.flipV ? -1 : 1})`;
+        for (let index = currentItem.children.length - 1; index >= 0; index--)
+          work.push({
+            item: currentItem.children[index]!,
+            frame: currentItem.childBounds,
+            parent: element,
+          });
+        break;
+      }
+      case "table":
+        renderTable(currentItem, element, context);
+        break;
     }
-    case "table":
-      renderTable(item, element, context);
-      break;
   }
-  return element;
+  return root;
 };
 
 export const renderPresentation = (
