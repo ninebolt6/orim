@@ -63,6 +63,10 @@ const revision = execFileSync("git", ["rev-parse", "--verify", `${baseRef}^{comm
   encoding: "utf8",
 }).trim();
 const baseSuffix = /^[0-9a-f]{7,40}$/i.test(baseRef) ? "" : ` (${baseRef})`;
+const headRevision =
+  process.env.ORIM_HEAD_SHA ||
+  execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+const actionsRunUrl = process.env.ORIM_ACTIONS_RUN_URL;
 
 const workspace = mkdtempSync(join(root, ".size-diff-"));
 try {
@@ -97,6 +101,7 @@ try {
     "## Bundle size report",
     "",
     `Base: \`${revision.slice(0, 7)}\`${baseSuffix}`,
+    `Head: \`${headRevision.slice(0, 7)}\`${actionsRunUrl ? ` · [CI run](${actionsRunUrl})` : ""}`,
     "",
     "| Measurement | Base | Current | Change |",
     "| --- | ---: | ---: | ---: |",

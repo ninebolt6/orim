@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -27,6 +31,9 @@ jobs:
       - run: pnpm exec vp test
       - run: pnpm run build
       - run: pnpm run size:diff ${{ github.event.pull_request.base.sha || github.event.before }} --report bundle-size-report.md
+        env:
+          ORIM_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          ORIM_ACTIONS_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       - run: pnpm --filter @orim/demo build
       - name: Upload bundle size report
         if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
