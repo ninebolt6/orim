@@ -26,14 +26,15 @@ export const elements = (parent: ParentNode | undefined, name: string): Element[
 };
 
 export const descendants = (parent: ParentNode, name: string): Element[] => {
+  const node = parent as Node;
+  const ownerDocument = node.nodeType === 9 ? (node as Document) : node.ownerDocument;
+  const walker = ownerDocument?.createTreeWalker(node, NodeFilter.SHOW_ELEMENT);
   const result: Element[] = [];
-  const visit = (node: ParentNode): void => {
-    for (const element of children(node)) {
-      if (element.localName === name) result.push(element);
-      visit(element);
-    }
-  };
-  visit(parent);
+  if (!walker) return result;
+  for (let current = walker.nextNode(); current; current = walker.nextNode()) {
+    const element = current as Element;
+    if (element.localName === name) result.push(element);
+  }
   return result;
 };
 
