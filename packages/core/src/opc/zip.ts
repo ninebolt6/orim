@@ -127,6 +127,7 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     throw new Error("Invalid ZIP: central directory is outside the archive.");
   }
   const directoryEnd = directoryOffset + directorySize;
+  if (directoryEnd > end) throw new Error("Invalid ZIP central directory.");
 
   const entries = new Map<
     string,
@@ -185,7 +186,7 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
       if (nameLength + extraLength > bytes.byteLength - dataOffset)
         throw new Error(`Invalid ZIP local header: ${path}`);
       const start = dataOffset + nameLength + extraLength;
-      if (entry.compressedSize > bytes.byteLength - start)
+      if (entry.compressedSize > directoryOffset - start)
         throw new Error(`Invalid ZIP entry data: ${path}`);
       const compressed = bytes.subarray(start, start + entry.compressedSize);
       let content: Uint8Array;
