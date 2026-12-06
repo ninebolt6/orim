@@ -5,30 +5,66 @@ import type { XlsxWorkbook } from "@orim/core/xlsx";
 
 export interface XlsxViewerProps extends HTMLAttributes<HTMLDivElement> {
   workbook: XlsxWorkbook | null | undefined;
-  sheet?: number;
-  onSheetChange?: (index: number) => void;
+  /** Controlled index into `workbook.sheets`, including hidden worksheets in the count. The target must be visible. */
+  sheetIndex?: number;
+  /** Initial uncontrolled index used when each workbook object is first shown. */
+  defaultSheetIndex?: number;
+  onSheetChange?: (sheetIndex: number) => void;
 }
+
+const validateSheetIndex = (workbook: XlsxWorkbook, sheetIndex: number): number => {
+  if (
+    !Number.isInteger(sheetIndex) ||
+    sheetIndex < 0 ||
+    sheetIndex >= workbook.sheets.length ||
+    workbook.sheets[sheetIndex]?.state !== "visible"
+  )
+    throw new RangeError("sheetIndex must be a visible index into workbook.sheets.");
+  return sheetIndex;
+};
+
+const initialSheetIndex = (workbook: XlsxWorkbook, sheetIndex: number | undefined): number => {
+  const visibleSheets = workbook.sheets.flatMap((item, index) =>
+    item.state === "visible" ? [{ item, index }] : [],
+  );
+  if (sheetIndex !== undefined) return validateSheetIndex(workbook, sheetIndex);
+  return (
+    visibleSheets.find(({ index }) => index === workbook.activeSheet)?.index ??
+    visibleSheets[0]?.index ??
+    -1
+  );
+};
 
 export const XlsxViewer = ({
   workbook,
-  sheet,
+  sheetIndex,
+  defaultSheetIndex,
   onSheetChange,
   className,
   children,
   ...rest
 }: XlsxViewerProps): JSX.Element => {
   const element = useRef<HTMLDivElement>(null);
+  const controlled = sheetIndex !== undefined;
+  if (controlled && defaultSheetIndex !== undefined)
+    throw new TypeError(
+      "Pass either controlled sheetIndex or uncontrolled defaultSheetIndex, not both.",
+    );
   const [selection, setSelection] = useState<{ workbook: XlsxWorkbook; index: number }>();
+  if (!controlled && workbook && selection?.workbook !== workbook) {
+    setSelection({ workbook, index: initialSheetIndex(workbook, defaultSheetIndex) });
+  }
   const visibleSheets = workbook?.sheets.flatMap((item, index) =>
     item.state === "visible" ? [{ item, index }] : [],
   );
-  const fallback =
-    visibleSheets?.find(({ index }) => index === workbook?.activeSheet)?.index ??
-    visibleSheets?.[0]?.index ??
-    -1;
-  const requested =
-    sheet ?? (selection && selection.workbook === workbook ? selection.index : fallback);
-  const current = visibleSheets?.some(({ index }) => index === requested) ? requested : fallback;
+  const uncontrolled = controlled
+    ? -1
+    : selection && selection.workbook === workbook
+      ? selection.index
+      : workbook
+        ? initialSheetIndex(workbook, defaultSheetIndex)
+        : -1;
+  const current = workbook && controlled ? validateSheetIndex(workbook, sheetIndex) : uncontrolled;
 
   useLayoutEffect(() => {
     const container = element.current;
@@ -50,7 +86,7 @@ export const XlsxViewer = ({
               className="orim-xlsx-tab"
               key={index}
               onClick={() => {
-                setSelection({ workbook, index });
+                if (!controlled) setSelection({ workbook, index });
                 onSheetChange?.(index);
               }}
               role="tab"
@@ -68,7 +104,7 @@ export const XlsxViewer = ({
                 if (next === undefined) return;
                 event.preventDefault();
                 const target = visibleSheets[next]!.index;
-                setSelection({ workbook, index: target });
+                if (!controlled) setSelection({ workbook, index: target });
                 onSheetChange?.(target);
                 event.currentTarget.parentElement
                   ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')

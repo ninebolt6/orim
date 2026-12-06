@@ -17,7 +17,7 @@ const MIN_COLUMN_WIDTH = 8;
 
 export interface RenderedWorksheet {
   readonly workbook: XlsxWorkbook;
-  readonly sheet: number;
+  readonly sheetIndex: number;
   destroy(): void;
 }
 
@@ -427,7 +427,7 @@ export const renderWorksheet = (
     container.append(root);
     return {
       workbook,
-      sheet: sheetIndex,
+      sheetIndex,
       destroy: () => lease.cancel(),
     };
   } catch (error) {
