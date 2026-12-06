@@ -16,6 +16,7 @@ export const DocxViewer = ({
   changes = "markup",
   comments = true,
   zoom = "fit-width",
+  children,
   ...rest
 }: DocxViewerProps): JSX.Element => {
   const element = useRef<HTMLDivElement>(null);
@@ -27,5 +28,10 @@ export const DocxViewer = ({
     return () => rendered.destroy();
   }, [document, changes, comments, zoom]);
 
-  return <div {...rest} ref={element} />;
+  return (
+    <div {...rest}>
+      <div className="orim-docx-mount" ref={element} />
+      {children}
+    </div>
+  );
 };

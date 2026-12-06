@@ -302,7 +302,7 @@ export const renderPresentation = (
   const urls = createObjectUrls();
   let root: HTMLDivElement | undefined;
   const lease = acquireContainerLease(container, () => {
-    if (root?.parentElement === container) container.replaceChildren();
+    root?.remove();
     urls.revoke();
   });
   try {
@@ -333,7 +333,7 @@ export const renderPresentation = (
       event.preventDefault();
       sections.get(Number(link.getAttribute("href")?.slice(7)))?.scrollIntoView();
     });
-    container.replaceChildren(root);
+    container.append(root);
     return { presentation, destroy: () => lease.cancel() };
   } catch (error) {
     lease.cancel();

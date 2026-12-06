@@ -143,7 +143,7 @@ export const renderWorksheet = (
     for (const cell of row.cells) worksheetCells.set(layoutKey(row.index, cell.column), cell);
   let root: HTMLDivElement | undefined;
   const lease = acquireContainerLease(container, () => {
-    if (root?.parentElement === container) container.replaceChildren();
+    root?.remove();
   });
   try {
     const document = container.ownerDocument;
@@ -424,7 +424,7 @@ export const renderWorksheet = (
       scroll.append(note);
     }
     root.append(scroll);
-    container.replaceChildren(root);
+    container.append(root);
     return {
       workbook,
       sheet: sheetIndex,

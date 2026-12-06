@@ -12,6 +12,7 @@ export interface PptxViewerProps extends HTMLAttributes<HTMLDivElement> {
 export const PptxViewer = ({
   presentation,
   hiddenSlides = false,
+  children,
   ...rest
 }: PptxViewerProps): JSX.Element => {
   const element = useRef<HTMLDivElement>(null);
@@ -23,5 +24,10 @@ export const PptxViewer = ({
     return () => rendered.destroy();
   }, [presentation, hiddenSlides]);
 
-  return <div {...rest} ref={element} />;
+  return (
+    <div {...rest}>
+      <div className="orim-pptx-mount" ref={element} />
+      {children}
+    </div>
+  );
 };

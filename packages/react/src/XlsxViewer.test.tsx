@@ -84,6 +84,19 @@ describe("XlsxViewer", () => {
     expect(view.getByRole("tab", { name: "Data" }).getAttribute("aria-selected")).toBe("true");
   });
 
+  it("preserves children when switching worksheets", () => {
+    const view = render(
+      <XlsxViewer workbook={workbook}>
+        <span>Companion content</span>
+      </XlsxViewer>,
+    );
+
+    fireEvent.click(view.getByRole("tab", { name: "Data" }));
+
+    expect(view.container.querySelector(".orim-xlsx-sheet > .orim-xlsx")).not.toBeNull();
+    expect(view.getByText("Companion content")).not.toBeNull();
+  });
+
   it("uses controlled selection and destroys the previous worksheet", () => {
     const spy = vi.spyOn(core, "renderWorksheet");
     const view = render(<XlsxViewer workbook={workbook} sheet={0} />);
