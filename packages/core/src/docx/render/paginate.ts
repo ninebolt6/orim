@@ -120,60 +120,66 @@ const overflows = (element: HTMLElement, page: Page): boolean => {
 };
 
 const splitTable = (table: HTMLTableElement, page: Page, newPage: () => Page): Page => {
-  if (!overflows(table, page)) return page;
-  const originalRows = Array.from(table.rows);
-  const headerRows = originalRows.filter((row) => row.dataset.orimHeader === "true");
-  const movable = originalRows.filter((row) => row.dataset.orimHeader !== "true");
-  if (!movable.length) return page;
-  const rowParents = new Map(originalRows.map((row) => [row, row.parentElement]));
-  const bounds = page.content.getBoundingClientRect();
-  const rowBottoms = movable.map((row) => row.getBoundingClientRect().bottom);
-  const firstOverflowing = rowBottoms.findIndex((bottom) => bottom > bounds.bottom + 1);
-  let keep = Math.max(1, firstOverflowing < 0 ? movable.length : firstOverflowing);
-  const continuedRows = movable.slice(keep);
-  for (const row of continuedRows) row.remove();
-  while (overflows(table, page) && keep > 1) {
-    const row = movable[--keep]!;
-    row.remove();
-    continuedRows.unshift(row);
-  }
-  while (continuedRows.length) {
-    const row = continuedRows[0]!;
-    const parent = rowParents.get(row);
-    if (!parent) break;
-    const rowIndex = originalRows.indexOf(row);
-    const anchor = originalRows
-      .slice(rowIndex + 1)
-      .find((candidate) => candidate.parentElement === parent);
-    parent.insertBefore(row, anchor ?? null);
-    if (overflows(table, page)) {
+  let currentTable = table;
+  let currentPage = page;
+  for (;;) {
+    if (!overflows(currentTable, currentPage)) return currentPage;
+    const originalRows = Array.from(currentTable.rows);
+    const headerRows = originalRows.filter((row) => row.dataset.orimHeader === "true");
+    const movable = originalRows.filter((row) => row.dataset.orimHeader !== "true");
+    if (!movable.length) return currentPage;
+    const rowParents = new Map(originalRows.map((row) => [row, row.parentElement]));
+    const bounds = currentPage.content.getBoundingClientRect();
+    const rowBottoms = movable.map((row) => row.getBoundingClientRect().bottom);
+    const firstOverflowing = rowBottoms.findIndex((bottom) => bottom > bounds.bottom + 1);
+    let keep = Math.max(1, firstOverflowing < 0 ? movable.length : firstOverflowing);
+    const continuedRows = movable.slice(keep);
+    for (const row of continuedRows) row.remove();
+    while (overflows(currentTable, currentPage) && keep > 1) {
+      const row = movable[--keep]!;
       row.remove();
-      break;
+      continuedRows.unshift(row);
     }
-    continuedRows.shift();
-    keep++;
-  }
-  if (overflows(table, page) && page.content.childElementCount > 1) {
-    for (const row of originalRows) {
+    while (continuedRows.length) {
+      const row = continuedRows[0]!;
       const parent = rowParents.get(row);
-      if (parent) parent.append(row);
+      if (!parent) break;
+      const rowIndex = originalRows.indexOf(row);
+      const anchor = originalRows
+        .slice(rowIndex + 1)
+        .find((candidate) => candidate.parentElement === parent);
+      parent.insertBefore(row, anchor ?? null);
+      if (overflows(currentTable, currentPage)) {
+        row.remove();
+        break;
+      }
+      continuedRows.shift();
+      keep++;
     }
-    table.remove();
+    if (overflows(currentTable, currentPage) && currentPage.content.childElementCount > 1) {
+      for (const row of originalRows) {
+        const parent = rowParents.get(row);
+        if (parent) parent.append(row);
+      }
+      currentTable.remove();
+      const next = newPage();
+      next.content.append(currentTable);
+      currentPage = next;
+      continue;
+    }
+    if (!continuedRows.length) return currentPage;
     const next = newPage();
-    next.content.append(table);
-    return splitTable(table, next, newPage);
+    const continuation = currentTable.cloneNode(false) as HTMLTableElement;
+    for (const child of Array.from(currentTable.children))
+      if (child.localName === "colgroup") continuation.append(child.cloneNode(true));
+    const body = document.createElement("tbody");
+    for (const row of headerRows) body.append(row.cloneNode(true));
+    for (const row of continuedRows) body.append(row);
+    continuation.append(body);
+    next.content.append(continuation);
+    currentTable = continuation;
+    currentPage = next;
   }
-  if (!continuedRows.length) return page;
-  const next = newPage();
-  const continuation = table.cloneNode(false) as HTMLTableElement;
-  for (const child of Array.from(table.children))
-    if (child.localName === "colgroup") continuation.append(child.cloneNode(true));
-  const body = document.createElement("tbody");
-  for (const row of headerRows) body.append(row.cloneNode(true));
-  for (const row of continuedRows) body.append(row);
-  continuation.append(body);
-  next.content.append(continuation);
-  return splitTable(continuation, next, newPage);
 };
 
 export const paginate = (
