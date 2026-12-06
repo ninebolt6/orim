@@ -5,6 +5,8 @@ import type {
   Paragraph,
   SectionProperties,
   Table,
+  TableCell,
+  TableRow,
 } from "../model";
 import type { ChangesMode } from "./document";
 
@@ -18,23 +20,30 @@ export const revisionVisibility = (
   return accepted ? "hidden" : "plain";
 };
 
-const resolveTable = (table: Table, mode: ChangesMode): Table => {
-  return {
-    ...table,
-    rows: table.rows.map((row) => ({
-      ...row,
-      cells: row.cells.map((cell) => ({
-        ...cell,
-        blocks: resolveParagraphMarks(cell.blocks, mode),
-      })),
-    })),
-  };
-};
+type ResolveWork =
+  | { readonly type: "block"; readonly block: Block; readonly target: Block[] }
+  | {
+      readonly type: "assembleTable";
+      readonly source: Table;
+      readonly rows: TableRow[];
+      readonly target: Block[];
+    }
+  | { readonly type: "row"; readonly row: TableRow; readonly target: TableRow[] }
+  | {
+      readonly type: "assembleRow";
+      readonly source: TableRow;
+      readonly cells: TableCell[];
+      readonly target: TableRow[];
+    }
+  | { readonly type: "cell"; readonly cell: TableCell; readonly target: TableCell[] }
+  | {
+      readonly type: "assembleCell";
+      readonly source: TableCell;
+      readonly blocks: Block[];
+      readonly target: TableCell[];
+    };
 
-export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMode): Block[] => {
-  const resolved = blocks.map((block) =>
-    block.type === "table" ? resolveTable(block, mode) : block,
-  );
+const finishBlocks = (resolved: Block[], mode: ChangesMode): Block[] => {
   if (mode === "markup") return resolved;
 
   const output: Block[] = [];
@@ -68,6 +77,60 @@ export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMod
     } else output.push(block);
   }
   return output;
+};
+
+export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMode): Block[] => {
+  const out: Block[] = [];
+  const work: ResolveWork[] = [];
+  const pushBlocks = (input: readonly Block[], target: Block[]): void => {
+    for (let index = input.length - 1; index >= 0; index--)
+      work.push({ type: "block", block: input[index]!, target });
+  };
+  pushBlocks(blocks, out);
+  while (work.length) {
+    const item = work.pop()!;
+    switch (item.type) {
+      case "block": {
+        if (item.block.type === "paragraph") {
+          item.target.push(item.block);
+          break;
+        }
+        const rows: TableRow[] = [];
+        work.push({ type: "assembleTable", source: item.block, rows, target: item.target });
+        for (let index = item.block.rows.length - 1; index >= 0; index--)
+          work.push({ type: "row", row: item.block.rows[index]!, target: rows });
+        break;
+      }
+      case "assembleTable":
+        item.target.push({ ...item.source, rows: item.rows });
+        break;
+      case "row": {
+        const cells: TableCell[] = [];
+        work.push({ type: "assembleRow", source: item.row, cells, target: item.target });
+        for (let index = item.row.cells.length - 1; index >= 0; index--)
+          work.push({ type: "cell", cell: item.row.cells[index]!, target: cells });
+        break;
+      }
+      case "assembleRow":
+        item.target.push({ ...item.source, cells: item.cells });
+        break;
+      case "cell": {
+        const cellBlocks: Block[] = [];
+        work.push({
+          type: "assembleCell",
+          source: item.cell,
+          blocks: cellBlocks,
+          target: item.target,
+        });
+        pushBlocks(item.cell.blocks, cellBlocks);
+        break;
+      }
+      case "assembleCell":
+        item.target.push({ ...item.source, blocks: finishBlocks(item.blocks, mode) });
+        break;
+    }
+  }
+  return finishBlocks(out, mode);
 };
 
 const resolveDecoration = (blocks: readonly Block[] | undefined, mode: ChangesMode) => {
