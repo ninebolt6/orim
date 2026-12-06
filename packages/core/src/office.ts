@@ -15,19 +15,19 @@ type OfficeType = ParsedOffice["kind"];
 
 const mainPartTypes = new Map<string, OfficeType>([
   ["application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "docx"],
-  ["application/vnd.ms-word.document.macroEnabled.main+xml", "docx"],
+  ["application/vnd.ms-word.document.macroenabled.main+xml", "docx"],
   ["application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml", "docx"],
-  ["application/vnd.ms-word.template.macroEnabledTemplate.main+xml", "docx"],
+  ["application/vnd.ms-word.template.macroenabledtemplate.main+xml", "docx"],
   ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", "xlsx"],
-  ["application/vnd.ms-excel.sheet.macroEnabled.main+xml", "xlsx"],
+  ["application/vnd.ms-excel.sheet.macroenabled.main+xml", "xlsx"],
   ["application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml", "xlsx"],
-  ["application/vnd.ms-excel.template.macroEnabled.main+xml", "xlsx"],
+  ["application/vnd.ms-excel.template.macroenabled.main+xml", "xlsx"],
   ["application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml", "pptx"],
-  ["application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml", "pptx"],
+  ["application/vnd.ms-powerpoint.presentation.macroenabled.main+xml", "pptx"],
   ["application/vnd.openxmlformats-officedocument.presentationml.template.main+xml", "pptx"],
-  ["application/vnd.ms-powerpoint.template.macroEnabled.main+xml", "pptx"],
+  ["application/vnd.ms-powerpoint.template.macroenabled.main+xml", "pptx"],
   ["application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml", "pptx"],
-  ["application/vnd.ms-powerpoint.slideshow.macroEnabled.main+xml", "pptx"],
+  ["application/vnd.ms-powerpoint.slideshow.macroenabled.main+xml", "pptx"],
 ]);
 
 const strictOfficeDocument =
