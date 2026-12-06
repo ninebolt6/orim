@@ -60,3 +60,33 @@ it("renders deeply nested tables without recursive DOM construction", () => {
   expect(tables).toBe(depth);
   expect(sawText).toBe(true);
 });
+
+it("numbers comments in table document order", () => {
+  const paragraph = (id: string): Block => ({
+    type: "paragraph",
+    properties: {},
+    runs: [{ type: "comment-reference", id }],
+  });
+  const nested: Table = {
+    type: "table",
+    widths: [],
+    rows: [{ cells: [{ gridSpan: 1, rowSpan: 1, blocks: [paragraph("nested")] }] }],
+  };
+  const outer: Table = {
+    type: "table",
+    widths: [],
+    rows: [{ cells: [{ gridSpan: 1, rowSpan: 1, blocks: [nested, paragraph("after")] }] }],
+  };
+  const renderContext = { ...context(), comments: true };
+  const renderAny = (block: Block, currentContext: RenderContext): HTMLElement =>
+    block.type === "paragraph"
+      ? renderParagraph(block, currentContext)
+      : renderTable(block, currentContext, renderAny);
+
+  renderTable(outer, renderContext, renderAny);
+
+  expect([...renderContext.commentReferences.entries()]).toEqual([
+    ["nested", 1],
+    ["after", 2],
+  ]);
+});

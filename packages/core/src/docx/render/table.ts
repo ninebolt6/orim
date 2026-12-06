@@ -22,7 +22,8 @@ type TableWork =
       readonly rowIndex: number;
       readonly cell: TableCell;
       readonly cellIndex: number;
-    };
+    }
+  | { readonly type: "block"; readonly block: Block; readonly target: HTMLElement };
 
 const createTableShell = (
   block: Table,
@@ -55,6 +56,10 @@ export const renderTable = (
   const pushRows = (source: Table, body: HTMLTableSectionElement): void => {
     for (let index = source.rows.length - 1; index >= 0; index--)
       work.push({ type: "row", table: source, body, row: source.rows[index]!, rowIndex: index });
+  };
+  const pushBlocks = (blocks: readonly Block[], target: HTMLElement): void => {
+    for (let index = blocks.length - 1; index >= 0; index--)
+      work.push({ type: "block", block: blocks[index]!, target });
   };
   pushRows(block, root.body);
   while (work.length) {
@@ -122,16 +127,16 @@ export const renderTable = (
         td.style.setProperty(`padding-${side}`, `${margin}pt`);
       }
       item.tr.append(td);
-      for (const child of item.cell.blocks) {
-        if (child.type === "paragraph") {
-          td.append(renderBlock(child, context));
-        } else {
-          const nested = createTableShell(child);
-          td.append(nested.table);
-          pushRows(child, nested.body);
-        }
-      }
+      pushBlocks(item.cell.blocks, td);
+      continue;
     }
+    if (item.block.type === "paragraph") {
+      item.target.append(renderBlock(item.block, context));
+      continue;
+    }
+    const nested = createTableShell(item.block);
+    item.target.append(nested.table);
+    pushRows(item.block, nested.body);
   }
   return root.table;
 };
