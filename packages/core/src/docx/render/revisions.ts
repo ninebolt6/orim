@@ -1,12 +1,6 @@
-import type {
-  Block,
-  ChangeKind,
-  DocxDocument,
-  Paragraph,
-  SectionProperties,
-  Table,
-} from "../model";
+import type { Block, ChangeKind, DocxDocument, Paragraph, SectionProperties } from "../model";
 import type { ChangesMode } from "./document";
+import { rebuildNestedBlocks } from "../nested-blocks";
 
 export const revisionVisibility = (
   kind: ChangeKind,
@@ -18,23 +12,7 @@ export const revisionVisibility = (
   return accepted ? "hidden" : "plain";
 };
 
-const resolveTable = (table: Table, mode: ChangesMode): Table => {
-  return {
-    ...table,
-    rows: table.rows.map((row) => ({
-      ...row,
-      cells: row.cells.map((cell) => ({
-        ...cell,
-        blocks: resolveParagraphMarks(cell.blocks, mode),
-      })),
-    })),
-  };
-};
-
-export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMode): Block[] => {
-  const resolved = blocks.map((block) =>
-    block.type === "table" ? resolveTable(block, mode) : block,
-  );
+const finishBlocks = (resolved: Block[], mode: ChangesMode): Block[] => {
   if (mode === "markup") return resolved;
 
   const output: Block[] = [];
@@ -69,6 +47,13 @@ export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMod
   }
   return output;
 };
+
+export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMode): Block[] =>
+  rebuildNestedBlocks(
+    blocks,
+    (paragraph) => paragraph,
+    (resolved) => finishBlocks(resolved, mode),
+  );
 
 const resolveDecoration = (blocks: readonly Block[] | undefined, mode: ChangesMode) => {
   return blocks ? resolveParagraphMarks(blocks, mode) : undefined;

@@ -1,4 +1,4 @@
-import type { Block, Table } from "../model";
+import type { Block, Table, TableCell, TableRow } from "../model";
 import type { RenderContext } from "./context";
 import { validColor } from "../../common/sanitize";
 import { changeColor } from "./text-style";
@@ -6,11 +6,28 @@ import { revisionVisibility } from "./revisions";
 
 type RenderBlock = (block: Block, context: RenderContext) => HTMLElement;
 
-export const renderTable = (
+type TableWork =
+  | {
+      readonly type: "row";
+      readonly table: Table;
+      readonly body: HTMLTableSectionElement;
+      readonly row: TableRow;
+      readonly rowIndex: number;
+    }
+  | {
+      readonly type: "cell";
+      readonly table: Table;
+      readonly tr: HTMLTableRowElement;
+      readonly row: TableRow;
+      readonly rowIndex: number;
+      readonly cell: TableCell;
+      readonly cellIndex: number;
+    }
+  | { readonly type: "block"; readonly block: Block; readonly target: HTMLElement };
+
+const createTableShell = (
   block: Table,
-  context: RenderContext,
-  renderBlock: RenderBlock,
-): HTMLTableElement => {
+): { table: HTMLTableElement; body: HTMLTableSectionElement } => {
   const table = document.createElement("table");
   table.className = "orim-table";
   if (block.width) table.style.width = block.width;
@@ -25,58 +42,101 @@ export const renderTable = (
   }
   if (block.widths.length) table.append(colgroup);
   const body = document.createElement("tbody");
-  for (const [rowIndex, row] of block.rows.entries()) {
-    const visibility = row.change ? revisionVisibility(row.change.kind, context.changes) : "plain";
-    if (visibility === "hidden") continue;
-    const tr = document.createElement("tr");
-    if (row.header) tr.dataset.orimHeader = "true";
-    if (row.height) tr.style.height = `${row.height}pt`;
-    if (row.change && visibility === "marked") {
-      tr.classList.add("orim-table-row--change", `orim-table-row--${row.change.kind}`);
-      if (row.change.kind === "ins" || row.change.kind === "del")
-        tr.style.setProperty("--orim-change-color", changeColor(row.change, context.colors));
-      tr.title = `${row.change.kind === "ins" ? "Inserted" : "Deleted"} by ${row.change.author}`;
+  table.append(body);
+  return { table, body };
+};
+
+export const renderTable = (
+  block: Table,
+  context: RenderContext,
+  renderBlock: RenderBlock,
+): HTMLTableElement => {
+  const root = createTableShell(block);
+  const work: TableWork[] = [];
+  const pushRows = (source: Table, body: HTMLTableSectionElement): void => {
+    for (let index = source.rows.length - 1; index >= 0; index--)
+      work.push({ type: "row", table: source, body, row: source.rows[index]!, rowIndex: index });
+  };
+  const pushBlocks = (blocks: readonly Block[], target: HTMLElement): void => {
+    for (let index = blocks.length - 1; index >= 0; index--)
+      work.push({ type: "block", block: blocks[index]!, target });
+  };
+  pushRows(block, root.body);
+  while (work.length) {
+    const item = work.pop()!;
+    if (item.type === "row") {
+      const visibility = item.row.change
+        ? revisionVisibility(item.row.change.kind, context.changes)
+        : "plain";
+      if (visibility === "hidden") continue;
+      const tr = document.createElement("tr");
+      if (item.row.header) tr.dataset.orimHeader = "true";
+      if (item.row.height) tr.style.height = `${item.row.height}pt`;
+      if (item.row.change && visibility === "marked") {
+        tr.classList.add("orim-table-row--change", `orim-table-row--${item.row.change.kind}`);
+        if (item.row.change.kind === "ins" || item.row.change.kind === "del")
+          tr.style.setProperty("--orim-change-color", changeColor(item.row.change, context.colors));
+        tr.title = `${item.row.change.kind === "ins" ? "Inserted" : "Deleted"} by ${item.row.change.author}`;
+      }
+      item.body.append(tr);
+      for (let index = item.row.cells.length - 1; index >= 0; index--)
+        work.push({
+          type: "cell",
+          table: item.table,
+          tr,
+          row: item.row,
+          rowIndex: item.rowIndex,
+          cell: item.row.cells[index]!,
+          cellIndex: index,
+        });
+      continue;
     }
-    for (const [cellIndex, cell] of row.cells.entries()) {
-      if (cell.rowSpan === 0) continue;
+    if (item.type === "cell") {
+      if (item.cell.rowSpan === 0) continue;
       const td = document.createElement("td");
       td.className = "orim-table-cell";
-      if (cell.gridSpan > 1) td.colSpan = cell.gridSpan;
-      if (cell.rowSpan > 1) td.rowSpan = cell.rowSpan;
-      if (cell.width) td.style.width = cell.width;
-      const bg = validColor(cell.shading);
+      if (item.cell.gridSpan > 1) td.colSpan = item.cell.gridSpan;
+      if (item.cell.rowSpan > 1) td.rowSpan = item.cell.rowSpan;
+      if (item.cell.width) td.style.width = item.cell.width;
+      const bg = validColor(item.cell.shading);
       if (bg) td.style.backgroundColor = bg;
-      if (cell.verticalAlign) td.style.verticalAlign = cell.verticalAlign;
+      if (item.cell.verticalAlign) td.style.verticalAlign = item.cell.verticalAlign;
       for (const side of ["top", "right", "bottom", "left"] as const) {
         const tableSide =
           side === "top"
-            ? rowIndex === 0
+            ? item.rowIndex === 0
               ? "top"
               : "insideH"
             : side === "bottom"
-              ? rowIndex === block.rows.length - 1
+              ? item.rowIndex === item.table.rows.length - 1
                 ? "bottom"
                 : "insideH"
               : side === "left"
-                ? cellIndex === 0
+                ? item.cellIndex === 0
                   ? "left"
                   : "insideV"
-                : cellIndex === row.cells.length - 1
+                : item.cellIndex === item.row.cells.length - 1
                   ? "right"
                   : "insideV";
-        const border = cell.borders?.[side] ?? block.borders?.[tableSide];
+        const border = item.cell.borders?.[side] ?? item.table.borders?.[tableSide];
         if (border) td.style.setProperty(`border-${side}`, border);
         const margin =
-          cell.margins?.[side] ??
-          block.margins?.[side] ??
+          item.cell.margins?.[side] ??
+          item.table.margins?.[side] ??
           (side === "left" || side === "right" ? 5.4 : 0);
         td.style.setProperty(`padding-${side}`, `${margin}pt`);
       }
-      for (const nested of cell.blocks) td.append(renderBlock(nested, context));
-      tr.append(td);
+      item.tr.append(td);
+      pushBlocks(item.cell.blocks, td);
+      continue;
     }
-    body.append(tr);
+    if (item.block.type === "paragraph") {
+      item.target.append(renderBlock(item.block, context));
+      continue;
+    }
+    const nested = createTableShell(item.block);
+    item.target.append(nested.table);
+    pushRows(item.block, nested.body);
   }
-  table.append(body);
-  return table;
+  return root.table;
 };
