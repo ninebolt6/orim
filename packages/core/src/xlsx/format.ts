@@ -47,6 +47,19 @@ const namedColors: Readonly<Record<string, string>> = {
   yellow: "#ffff00",
 };
 
+const comparisons: Readonly<Record<ComparisonOperator, (left: number, right: number) => boolean>> =
+  {
+    ">": (left, right) => left > right,
+    ">=": (left, right) => left >= right,
+    "<": (left, right) => left < right,
+    "<=": (left, right) => left <= right,
+    "=": (left, right) => left === right,
+    "<>": (left, right) => left !== right,
+  };
+
+const isComparisonOperator = (value: string | undefined): value is ComparisonOperator =>
+  value !== undefined && Object.hasOwn(comparisons, value);
+
 const maxFormatLength = 4096;
 const tokenizedFormats = new Map<string, readonly FormatSection[]>();
 
@@ -120,10 +133,12 @@ const tokenize = (format: string): readonly FormatSection[] => {
       const lower = directive.toLowerCase();
       const conditional = /^(<=|>=|<>|=|<|>)(-?\d+(?:\.\d+)?)$/.exec(directive);
       if (conditional) {
-        section.condition ??= {
-          operator: conditional[1] as ComparisonOperator,
-          value: Number(conditional[2]),
-        };
+        const operator = conditional[1];
+        if (isComparisonOperator(operator)) {
+          section.condition ??= { operator, value: Number(conditional[2]) };
+        } else {
+          section.valid = false;
+        }
       } else if (lower in namedColors) {
         section.color = namedColors[lower];
       } else {
@@ -218,16 +233,6 @@ const tokenize = (format: string): readonly FormatSection[] => {
   tokenizedFormats.set(format, sections);
   return sections;
 };
-
-const comparisons: Readonly<Record<ComparisonOperator, (left: number, right: number) => boolean>> =
-  {
-    ">": (left, right) => left > right,
-    ">=": (left, right) => left >= right,
-    "<": (left, right) => left < right,
-    "<=": (left, right) => left <= right,
-    "=": (left, right) => left === right,
-    "<>": (left, right) => left !== right,
-  };
 
 const matchesCondition = (condition: Condition, value: number): boolean =>
   comparisons[condition.operator](value, condition.value);

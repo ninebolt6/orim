@@ -55,10 +55,10 @@ const verticalAlignments: Readonly<Record<VerticalAlignment, true>> = {
 };
 
 const isHorizontalAlignment = (value: string | undefined): value is HorizontalAlignment =>
-  value !== undefined && horizontalAlignments[value as HorizontalAlignment] === true;
+  value !== undefined && Object.hasOwn(horizontalAlignments, value);
 
 const isVerticalAlignment = (value: string | undefined): value is VerticalAlignment =>
-  value !== undefined && verticalAlignments[value as VerticalAlignment] === true;
+  value !== undefined && Object.hasOwn(verticalAlignments, value);
 
 const enabled = (element: Element | undefined): boolean => {
   const value = attr(element, "val");
@@ -128,7 +128,7 @@ const borderLines: Readonly<Record<BorderLine, true>> = {
 };
 
 const isBorderLine = (value: string | undefined): value is BorderLine =>
-  value !== undefined && borderLines[value as BorderLine] === true;
+  value !== undefined && Object.hasOwn(borderLines, value);
 
 const readBorder = (
   element: Element | undefined,
