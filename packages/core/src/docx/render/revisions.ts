@@ -1,14 +1,6 @@
-import type {
-  Block,
-  ChangeKind,
-  DocxDocument,
-  Paragraph,
-  SectionProperties,
-  Table,
-  TableCell,
-  TableRow,
-} from "../model";
+import type { Block, ChangeKind, DocxDocument, Paragraph, SectionProperties } from "../model";
 import type { ChangesMode } from "./document";
+import { rebuildNestedBlocks } from "../nested-blocks";
 
 export const revisionVisibility = (
   kind: ChangeKind,
@@ -19,27 +11,6 @@ export const revisionVisibility = (
   if (mode === "final") return accepted ? "plain" : "hidden";
   return accepted ? "hidden" : "plain";
 };
-
-type ResolveWork =
-  | { readonly type: "block"; readonly block: Block; readonly target: Block[] }
-  | {
-      readonly type: "assembleTable";
-      readonly source: Table;
-      readonly rows: TableRow[];
-      readonly target: Block[];
-    }
-  | {
-      readonly type: "assembleRow";
-      readonly source: TableRow;
-      readonly cells: TableCell[];
-      readonly target: TableRow[];
-    }
-  | {
-      readonly type: "assembleCell";
-      readonly source: TableCell;
-      readonly blocks: Block[];
-      readonly target: TableCell[];
-    };
 
 const finishBlocks = (resolved: Block[], mode: ChangesMode): Block[] => {
   if (mode === "markup") return resolved;
@@ -77,50 +48,12 @@ const finishBlocks = (resolved: Block[], mode: ChangesMode): Block[] => {
   return output;
 };
 
-export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMode): Block[] => {
-  const out: Block[] = [];
-  const work: ResolveWork[] = [];
-  const pushBlocks = (input: readonly Block[], target: Block[]): void => {
-    for (let index = input.length - 1; index >= 0; index--)
-      work.push({ type: "block", block: input[index]!, target });
-  };
-  pushBlocks(blocks, out);
-  while (work.length) {
-    const item = work.pop()!;
-    switch (item.type) {
-      case "block": {
-        if (item.block.type === "paragraph") {
-          item.target.push(item.block);
-          break;
-        }
-        const rows: TableRow[] = [];
-        work.push({ type: "assembleTable", source: item.block, rows, target: item.target });
-        for (let rowIndex = item.block.rows.length - 1; rowIndex >= 0; rowIndex--) {
-          const row = item.block.rows[rowIndex]!;
-          const cells: TableCell[] = [];
-          work.push({ type: "assembleRow", source: row, cells, target: rows });
-          for (let cellIndex = row.cells.length - 1; cellIndex >= 0; cellIndex--) {
-            const cell = row.cells[cellIndex]!;
-            const cellBlocks: Block[] = [];
-            work.push({ type: "assembleCell", source: cell, blocks: cellBlocks, target: cells });
-            pushBlocks(cell.blocks, cellBlocks);
-          }
-        }
-        break;
-      }
-      case "assembleTable":
-        item.target.push({ ...item.source, rows: item.rows });
-        break;
-      case "assembleRow":
-        item.target.push({ ...item.source, cells: item.cells });
-        break;
-      case "assembleCell":
-        item.target.push({ ...item.source, blocks: finishBlocks(item.blocks, mode) });
-        break;
-    }
-  }
-  return finishBlocks(out, mode);
-};
+export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMode): Block[] =>
+  rebuildNestedBlocks(
+    blocks,
+    (paragraph) => paragraph,
+    (resolved) => finishBlocks(resolved, mode),
+  );
 
 const resolveDecoration = (blocks: readonly Block[] | undefined, mode: ChangesMode) => {
   return blocks ? resolveParagraphMarks(blocks, mode) : undefined;
