@@ -7,11 +7,11 @@ import type { PptxPresentation } from "./pptx/model";
 import type { XlsxWorkbook } from "./xlsx/model";
 
 export type ParsedOffice =
-  | { readonly type: "docx"; readonly model: DocxDocument }
-  | { readonly type: "xlsx"; readonly model: XlsxWorkbook }
-  | { readonly type: "pptx"; readonly model: PptxPresentation };
+  | { readonly kind: "docx"; readonly document: DocxDocument }
+  | { readonly kind: "xlsx"; readonly workbook: XlsxWorkbook }
+  | { readonly kind: "pptx"; readonly presentation: PptxPresentation };
 
-type OfficeType = ParsedOffice["type"];
+type OfficeType = ParsedOffice["kind"];
 
 const mainPartTypes = new Map<string, OfficeType>([
   ["application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "docx"],
@@ -50,7 +50,7 @@ const detectOfficeType = async (opc: OpcPackage): Promise<OfficeType> => {
 export const parseOffice = async (input: PackageInput): Promise<ParsedOffice> => {
   const opc = await loadOpc(input);
   const type = await detectOfficeType(opc);
-  if (type === "docx") return { type, model: await parseDocxOpc(opc) };
-  if (type === "xlsx") return { type, model: await parseXlsxOpc(opc) };
-  return { type, model: await parsePptxOpc(opc) };
+  if (type === "docx") return { kind: type, document: await parseDocxOpc(opc) };
+  if (type === "xlsx") return { kind: type, workbook: await parseXlsxOpc(opc) };
+  return { kind: type, presentation: await parsePptxOpc(opc) };
 };

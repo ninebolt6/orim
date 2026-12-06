@@ -19,13 +19,13 @@ React viewers use the same contract through dedicated inner mount nodes, so Reac
 
 ## Parsing Office files
 
-`parseOffice` detects DOCX, XLSX and PPTX from the package's office-document relationship and main-part content type rather than the file name or extension. It opens the package once and returns a discriminated result whose `model` is the immutable parsed document, workbook or presentation:
+`parseOffice` detects DOCX, XLSX and PPTX from the package's office-document relationship and main-part content type rather than the file name or extension. It opens the package once and returns a discriminated result whose narrowed `document`, `workbook` or `presentation` field is the immutable parsed model:
 
 ```ts
 import { parseOffice } from "@orim/core";
 
 const parsed = await parseOffice(file);
-if (parsed.type === "docx") console.log(parsed.model.sections.length);
+if (parsed.kind === "docx") console.log(parsed.document.sections.length);
 ```
 
 Word document/template, Excel workbook/template and PowerPoint presentation/template/slideshow main parts are supported, including macro-enabled variants; embedded macros are never executed. Strict OOXML is supported for spreadsheets. Strict Word and PowerPoint packages and unsupported main-part content types fail with explicit errors. Format-specific `parseDocx`, `parseXlsx` and `parsePptx` remain available when the format is already known.
@@ -199,9 +199,9 @@ export const OfficeViewer = () => {
       />
       {loading && <p role="status">Loading file…</p>}
       {error && <p role="alert">{error}</p>}
-      {view?.type === "docx" && <DocxViewer document={view.model} changes="markup" comments />}
-      {view?.type === "xlsx" && <XlsxViewer workbook={view.model} />}
-      {view?.type === "pptx" && <PptxViewer presentation={view.model} />}
+      {view?.kind === "docx" && <DocxViewer document={view.document} changes="markup" comments />}
+      {view?.kind === "xlsx" && <XlsxViewer workbook={view.workbook} />}
+      {view?.kind === "pptx" && <PptxViewer presentation={view.presentation} />}
     </>
   );
 };

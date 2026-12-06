@@ -31,16 +31,16 @@ const strictRootRelationship = (input: Uint8Array): Uint8Array => {
 describe("parseOffice", () => {
   it("parses DOCX, XLSX and PPTX into a discriminated result", async () => {
     const docx = await parseOffice(fixture("fixtures/sample.docx"));
-    if (docx.type !== "docx") throw new Error("Expected DOCX result");
-    expect(docx.model.sections.length).toBeGreaterThan(0);
+    if (docx.kind !== "docx") throw new Error("Expected DOCX result");
+    expect(docx.document.sections.length).toBeGreaterThan(0);
 
     const xlsx = await parseOffice(fixture("fixtures/sample.xlsx"));
-    if (xlsx.type !== "xlsx") throw new Error("Expected XLSX result");
-    expect(xlsx.model.sheets.length).toBeGreaterThan(0);
+    if (xlsx.kind !== "xlsx") throw new Error("Expected XLSX result");
+    expect(xlsx.workbook.sheets.length).toBeGreaterThan(0);
 
     const pptx = await parseOffice(fixture("fixtures/sample.pptx"));
-    if (pptx.type !== "pptx") throw new Error("Expected PPTX result");
-    expect(pptx.model.width).toBeGreaterThan(0);
+    if (pptx.kind !== "pptx") throw new Error("Expected PPTX result");
+    expect(pptx.presentation.width).toBeGreaterThan(0);
   });
 
   it("accepts macro-enabled, template and slideshow main-part variants", async () => {
@@ -49,21 +49,21 @@ describe("parseOffice", () => {
         path: "fixtures/sample.docx",
         mainPath: "word/document.xml",
         contentType: "application/vnd.ms-word.document.macroEnabled.main+xml",
-        type: "docx",
+        kind: "docx",
       },
       {
         path: "fixtures/sample.xlsx",
         mainPath: "excel/book.xml",
         contentType:
           "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml",
-        type: "xlsx",
+        kind: "xlsx",
       },
       {
         path: "fixtures/sample.pptx",
         mainPath: "ppt/presentation.xml",
         contentType:
           "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml",
-        type: "pptx",
+        kind: "pptx",
       },
     ] as const;
 
@@ -71,13 +71,13 @@ describe("parseOffice", () => {
       const parsed = await parseOffice(
         replaceMainType(fixture(variant.path), variant.mainPath, variant.contentType),
       );
-      expect(parsed.type).toBe(variant.type);
+      expect(parsed.kind).toBe(variant.kind);
     }
   });
 
   it("parses strict-namespace spreadsheets", async () => {
     const parsed = await parseOffice(fixture("packages/core/test/fixtures/strict.xlsx"));
-    expect(parsed.type).toBe("xlsx");
+    expect(parsed.kind).toBe("xlsx");
   });
 
   it("rejects strict Word and PowerPoint packages clearly", async () => {
