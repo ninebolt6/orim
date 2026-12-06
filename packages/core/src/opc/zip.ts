@@ -57,6 +57,19 @@ const u32 = (view: DataView, offset: number): number => {
   return view.getUint32(offset, true);
 };
 
+const crcTable = new Uint32Array(256);
+for (let value = 0; value < crcTable.length; value++) {
+  let crc = value;
+  for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+  crcTable[value] = crc >>> 0;
+}
+
+const crc32 = (bytes: Uint8Array): number => {
+  let crc = 0xffffffff;
+  for (const byte of bytes) crc = crcTable[(crc ^ byte) & 0xff]! ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+};
+
 const inflateRaw = async (bytes: Uint8Array, declaredSize: number): Promise<Uint8Array> => {
   if (typeof DecompressionStream === "undefined") {
     throw new Error("This browser does not support ZIP deflate decompression.");
@@ -259,6 +272,7 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
       else if (entry.method === 8) content = await inflateRaw(compressed, entry.size);
       else throw new Error(`Unsupported ZIP compression method ${entry.method}: ${path}`);
       if (content.byteLength !== entry.size) throw new Error(`Invalid ZIP entry size: ${path}`);
+      if (crc32(content) !== entry.crc) throw new Error(`Invalid ZIP entry CRC: ${path}`);
       return content;
     },
     async text(path) {
