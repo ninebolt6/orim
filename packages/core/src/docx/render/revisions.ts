@@ -28,14 +28,12 @@ type ResolveWork =
       readonly rows: TableRow[];
       readonly target: Block[];
     }
-  | { readonly type: "row"; readonly row: TableRow; readonly target: TableRow[] }
   | {
       readonly type: "assembleRow";
       readonly source: TableRow;
       readonly cells: TableCell[];
       readonly target: TableRow[];
     }
-  | { readonly type: "cell"; readonly cell: TableCell; readonly target: TableCell[] }
   | {
       readonly type: "assembleCell";
       readonly source: TableCell;
@@ -97,34 +95,25 @@ export const resolveParagraphMarks = (blocks: readonly Block[], mode: ChangesMod
         }
         const rows: TableRow[] = [];
         work.push({ type: "assembleTable", source: item.block, rows, target: item.target });
-        for (let index = item.block.rows.length - 1; index >= 0; index--)
-          work.push({ type: "row", row: item.block.rows[index]!, target: rows });
+        for (let rowIndex = item.block.rows.length - 1; rowIndex >= 0; rowIndex--) {
+          const row = item.block.rows[rowIndex]!;
+          const cells: TableCell[] = [];
+          work.push({ type: "assembleRow", source: row, cells, target: rows });
+          for (let cellIndex = row.cells.length - 1; cellIndex >= 0; cellIndex--) {
+            const cell = row.cells[cellIndex]!;
+            const cellBlocks: Block[] = [];
+            work.push({ type: "assembleCell", source: cell, blocks: cellBlocks, target: cells });
+            pushBlocks(cell.blocks, cellBlocks);
+          }
+        }
         break;
       }
       case "assembleTable":
         item.target.push({ ...item.source, rows: item.rows });
         break;
-      case "row": {
-        const cells: TableCell[] = [];
-        work.push({ type: "assembleRow", source: item.row, cells, target: item.target });
-        for (let index = item.row.cells.length - 1; index >= 0; index--)
-          work.push({ type: "cell", cell: item.row.cells[index]!, target: cells });
-        break;
-      }
       case "assembleRow":
         item.target.push({ ...item.source, cells: item.cells });
         break;
-      case "cell": {
-        const cellBlocks: Block[] = [];
-        work.push({
-          type: "assembleCell",
-          source: item.cell,
-          blocks: cellBlocks,
-          target: item.target,
-        });
-        pushBlocks(item.cell.blocks, cellBlocks);
-        break;
-      }
       case "assembleCell":
         item.target.push({ ...item.source, blocks: finishBlocks(item.blocks, mode) });
         break;
