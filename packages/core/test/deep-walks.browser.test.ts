@@ -43,4 +43,26 @@ describe("deep OOXML parser walks in Chromium", () => {
       runs: [{ type: "text", text: "deep" }],
     });
   });
+
+  it("parses a browser-parsable DOCX with 1,500 nested tables", async () => {
+    const depth = 1500;
+    const open = "<w:tbl><w:tr><w:tc>".repeat(depth);
+    const close = "</w:tc></w:tr></w:tbl>".repeat(depth);
+    const result = await parseOffice(
+      buildDocx({
+        document: `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${open}<w:p><w:r><w:t>deep table</w:t></w:r></w:p>${close}<w:sectPr/></w:body></w:document>`,
+      }),
+    );
+    if (result.kind !== "docx") throw new Error("Expected DOCX result");
+
+    let block = result.document.sections[0]?.blocks[0];
+    for (let level = 0; level < depth; level++) {
+      if (block?.type !== "table") throw new Error(`Expected table at level ${level}`);
+      block = block.rows[0]?.cells[0]?.blocks[0];
+    }
+    expect(block).toMatchObject({
+      type: "paragraph",
+      runs: [{ type: "text", text: "deep table" }],
+    });
+  });
 });

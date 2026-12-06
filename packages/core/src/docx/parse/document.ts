@@ -220,24 +220,32 @@ const collectImagePaths = (
   comments: readonly DocxDocument["comments"][number][],
 ): string[] => {
   const paths = new Set<string>();
-  const visit = (blocks: readonly Block[]) => {
-    for (const block of blocks) {
-      if (block.type === "paragraph") {
-        for (const run of block.runs) if (run.type === "image") paths.add(run.path);
-      } else {
-        for (const row of block.rows) for (const cell of row.cells) visit(cell.blocks);
+  const stack: Block[] = [];
+  const pushBlocks = (blocks: readonly Block[]): void => {
+    for (let index = blocks.length - 1; index >= 0; index--) stack.push(blocks[index]!);
+  };
+  const stories: (readonly Block[])[] = sections.flatMap((section) => [
+    section.blocks,
+    section.properties.header ?? [],
+    section.properties.firstHeader ?? [],
+    section.properties.evenHeader ?? [],
+    section.properties.footer ?? [],
+    section.properties.firstFooter ?? [],
+    section.properties.evenFooter ?? [],
+  ]);
+  for (const comment of comments) stories.push(comment.paragraphs);
+  for (let index = stories.length - 1; index >= 0; index--) pushBlocks(stories[index]!);
+  while (stack.length) {
+    const block = stack.pop()!;
+    if (block.type === "paragraph") {
+      for (const run of block.runs) if (run.type === "image") paths.add(run.path);
+    } else {
+      for (let rowIndex = block.rows.length - 1; rowIndex >= 0; rowIndex--) {
+        const row = block.rows[rowIndex]!;
+        for (let cellIndex = row.cells.length - 1; cellIndex >= 0; cellIndex--)
+          pushBlocks(row.cells[cellIndex]!.blocks);
       }
     }
-  };
-  for (const section of sections) {
-    visit(section.blocks);
-    visit(section.properties.header ?? []);
-    visit(section.properties.firstHeader ?? []);
-    visit(section.properties.evenHeader ?? []);
-    visit(section.properties.footer ?? []);
-    visit(section.properties.firstFooter ?? []);
-    visit(section.properties.evenFooter ?? []);
   }
-  for (const comment of comments) visit(comment.paragraphs);
   return [...paths];
 };
