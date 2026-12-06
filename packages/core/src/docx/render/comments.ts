@@ -23,9 +23,9 @@ export const addComments = (
   pages: readonly Page[],
   comments: readonly DocxComment[],
   anchors: ReadonlyMap<string, readonly HTMLElement[]>,
-  balloons: Map<string, HTMLElement[]>,
   scope: HTMLElement,
 ): (() => void) => {
+  const balloons = new Map<string, HTMLElement[]>();
   const byId = new Map(comments.map((comment) => [comment.id, comment]));
   for (const page of pages) {
     const lane = page.wrapper.querySelector<HTMLElement>(".orim-page-comments");

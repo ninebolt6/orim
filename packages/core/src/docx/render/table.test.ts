@@ -13,7 +13,6 @@ const context = (): RenderContext => ({
   colors: new Map(),
   fields: [],
   commentAnchors: new Map(),
-  commentBalloons: new Map(),
   commentReferences: new Map(),
 });
 
