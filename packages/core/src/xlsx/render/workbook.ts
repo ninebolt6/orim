@@ -46,7 +46,7 @@ export const renderWorkbook = (
   let worksheetView: RenderedWorksheet | undefined;
   const lease = acquireContainerLease(container, () => {
     worksheetView?.destroy();
-    if (root?.parentElement === container) container.replaceChildren();
+    root?.remove();
   });
   try {
     const document = container.ownerDocument;
@@ -116,7 +116,7 @@ export const renderWorkbook = (
       note.append(document.createTextNode("No visible worksheets."));
       worksheetContainer.append(note);
     }
-    container.replaceChildren(root);
+    container.append(root);
     if (sheet >= 0) worksheetView = renderWorksheet(workbook, sheet, worksheetContainer);
     return {
       workbook,

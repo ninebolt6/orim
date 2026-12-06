@@ -11,6 +11,12 @@ Import `@orim/core/docx.css`, `@orim/core/xlsx.css` and/or `@orim/core/pptx.css`
 
 The workspace demo in `apps/demo` shows all formats with generated Word, spreadsheet and presentation samples.
 
+## Viewer host ownership
+
+Each renderer appends one renderer-owned root element to the host element you pass. `destroy()`, cancellation and replacement remove only that root and renderer-created resources; existing foreign child nodes are left in place. orim renders remain exclusive within a host, so starting a newer render in the same host still cancels the older one. Use separate nested hosts when composing multiple viewers or when sibling ordering must remain stable.
+
+React viewers use the same contract through dedicated inner mount nodes, so React-managed children outside that mount are not removed by imperative rendering.
+
 ## DOCX (vanilla)
 
 Add the controls below, then run the TypeScript in your browser entry module.

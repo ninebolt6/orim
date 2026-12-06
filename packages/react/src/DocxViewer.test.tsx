@@ -68,6 +68,27 @@ describe("DocxViewer", () => {
     });
   });
 
+  it("renders into a dedicated inner mount and preserves children across rerenders", () => {
+    const model = createDocumentModel("Mounted viewer");
+    const view = render(
+      <DocxViewer document={model} changes="markup">
+        <span>Companion content</span>
+      </DocxViewer>,
+    );
+
+    expect(view.container.querySelector(".orim-docx-mount > .orim-root")).not.toBeNull();
+    expect(view.getByText("Companion content")).not.toBeNull();
+
+    view.rerender(
+      <DocxViewer document={model} changes="final">
+        <span>Companion content</span>
+      </DocxViewer>,
+    );
+
+    expect(view.container.querySelector(".orim-docx-mount > .orim-root")).not.toBeNull();
+    expect(view.getByText("Companion content")).not.toBeNull();
+  });
+
   it("replaces rendered pages when the document changes", () => {
     const renderDocument = vi.spyOn(core, "renderDocument");
     const firstModel = createDocumentModel("Previous document");
@@ -84,14 +105,14 @@ describe("DocxViewer", () => {
     expect(view.container.querySelectorAll(".orim-root")).toHaveLength(1);
   });
 
-  it("empties its render container when the document becomes null", () => {
+  it("empties its inner mount when the document becomes null", () => {
     const view = render(<DocxViewer document={createDocumentModel("Remove me")} />);
-    const renderContainer = view.container.firstElementChild as HTMLElement;
-    expect(renderContainer.childElementCount).toBe(1);
+    const mount = view.container.querySelector(".orim-docx-mount") as HTMLElement;
+    expect(mount.childElementCount).toBe(1);
 
     view.rerender(<DocxViewer document={null} />);
 
-    expect(renderContainer.childElementCount).toBe(0);
+    expect(mount.childElementCount).toBe(0);
   });
 
   it("destroys the rendered document and empties its container on unmount", () => {
@@ -99,12 +120,12 @@ describe("DocxViewer", () => {
     const view = render(<DocxViewer document={createDocumentModel("Unmount me")} />);
     const rendered = renderDocument.mock.results[0].value as RenderedDocument;
     const destroy = vi.spyOn(rendered, "destroy");
-    const renderContainer = view.container.firstElementChild as HTMLElement;
+    const mount = view.container.querySelector(".orim-docx-mount") as HTMLElement;
 
     view.unmount();
 
     expect(destroy).toHaveBeenCalledOnce();
-    expect(renderContainer.childElementCount).toBe(0);
+    expect(mount.childElementCount).toBe(0);
     expect(view.container.childElementCount).toBe(0);
   });
 

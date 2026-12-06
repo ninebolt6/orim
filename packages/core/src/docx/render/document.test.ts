@@ -316,11 +316,16 @@ describe("DOCX renderer", () => {
 
   it("prevents an older in-flight render from replacing a newer one", async () => {
     const container = document.createElement("div");
+    const foreign = document.createElement("span");
+    foreign.append(document.createTextNode("foreign"));
+    container.append(foreign);
     const older = renderDocx(new Blob([]), container);
-    renderDocument(model("latest"), container);
+    const latest = renderDocument(model("latest"), container);
     await expect(older).rejects.toMatchObject({ name: "AbortError" });
     expect(container.textContent).toContain("latest");
     expect(container.textContent).not.toContain("old");
+    latest.destroy();
+    expect(Array.from(container.children)).toEqual([foreign]);
   });
 
   it("does not add a blank page before a paragraph after an explicit page break", async () => {

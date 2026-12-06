@@ -14,6 +14,7 @@ export const XlsxViewer = ({
   sheet,
   onSheetChange,
   className,
+  children,
   ...rest
 }: XlsxViewerProps): JSX.Element => {
   const element = useRef<HTMLDivElement>(null);
@@ -81,6 +82,7 @@ export const XlsxViewer = ({
           ))}
         </div>
       )}
+      {children}
     </div>
   );
 };

@@ -156,7 +156,7 @@ export const renderDocument = (
     if (scaleUpdateFrame !== undefined) cancelAnimationFrame(scaleUpdateFrame);
     if (fitToWidth) window.removeEventListener("resize", scheduleScaleUpdate);
     removeCommentListeners();
-    if (root?.parentElement === container) container.replaceChildren();
+    root?.remove();
     objectUrls.revoke();
   });
 
@@ -195,7 +195,7 @@ export const renderDocument = (
       renderedPages = pages;
       updateScale();
     };
-    container.replaceChildren(root);
+    container.append(root);
     resizeObserver?.observe(root);
     draw();
     return {
