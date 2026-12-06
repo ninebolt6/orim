@@ -231,6 +231,11 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
           u32(view, local) !== LOCAL_FILE_SIGNATURE
         )
           throw new Error(`Invalid ZIP local header: ${entry.name}`);
+        const flags = u16(view, local + 6);
+        if (u16(view, local + 8) !== entry.method)
+          throw new Error(`Invalid ZIP local compression method: ${entry.name}`);
+        if (((flags & 8) !== 0) !== entry.dataDescriptor)
+          throw new Error(`Invalid ZIP local data descriptor flag: ${entry.name}`);
         const nameLength = u16(view, local + 26);
         const extraLength = u16(view, local + 28);
         const dataOffset = local + LOCAL_FILE_HEADER_LENGTH;

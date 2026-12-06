@@ -86,7 +86,10 @@ describe("ZIP reader", () => {
   it("rejects unsupported compression methods", async () => {
     const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
     const central = findSignature(bytes, 0x02014b50);
-    new DataView(bytes.buffer).setUint16(central + 10, 12, true);
+    const local = findSignature(bytes, 0x04034b50);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    view.setUint16(central + 10, 12, true);
+    view.setUint16(local + 8, 12, true);
     await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
       "Unsupported ZIP compression method 12: file.txt",
     );
@@ -183,6 +186,32 @@ describe("ZIP reader", () => {
     await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
       "Invalid ZIP local header name: file.txt",
     );
+  });
+
+  it("rejects local compression methods that differ from the central directory", async () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const local = findSignature(bytes, 0x04034b50);
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint16(local + 8, 8, true);
+    await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP local compression method: file.txt",
+    );
+  });
+
+  it("rejects local data descriptor flags that differ from the central directory", async () => {
+    for (const descriptor of [false, true]) {
+      const bytes = descriptor
+        ? withDataDescriptor(
+            new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 })),
+            false,
+          )
+        : new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+      const local = findSignature(bytes, 0x04034b50);
+      const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      view.setUint16(local + 6, view.getUint16(local + 6, true) ^ 8, true);
+      await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
+        "Invalid ZIP local data descriptor flag: file.txt",
+      );
+    }
   });
 
   it("rejects entry data outside the archive", async () => {
