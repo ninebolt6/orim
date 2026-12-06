@@ -4,7 +4,7 @@ import { attr, children } from "../common/xml";
 /** Resolves a scheme color name (`accent1`, `tx1`, `phClr`, ...) to `#rrggbb`. */
 export type SchemeResolver = (name: string) => string | undefined;
 
-/** `a:prstClr` names (ST_PresetColorVal) are the CSS named colors with `dk`/`lt`/`med` abbreviations. */
+/** `a:prstClr` names (ST_PresetColorVal), keyed in lowercase for case-insensitive lookup. */
 const presetColors: ReadonlyMap<string, string> = new Map([
   ["aliceblue", "#f0f8ff"],
   ["antiquewhite", "#faebd7"],
@@ -31,6 +31,7 @@ const presetColors: ReadonlyMap<string, string> = new Map([
   ["darkcyan", "#008b8b"],
   ["darkgoldenrod", "#b8860b"],
   ["darkgray", "#a9a9a9"],
+  ["darkgrey", "#a9a9a9"],
   ["darkgreen", "#006400"],
   ["darkkhaki", "#bdb76b"],
   ["darkmagenta", "#8b008b"],
@@ -42,11 +43,32 @@ const presetColors: ReadonlyMap<string, string> = new Map([
   ["darkseagreen", "#8fbc8f"],
   ["darkslateblue", "#483d8b"],
   ["darkslategray", "#2f4f4f"],
+  ["darkslategrey", "#2f4f4f"],
   ["darkturquoise", "#00ced1"],
   ["darkviolet", "#9400d3"],
+  ["dkblue", "#00008b"],
+  ["dkcyan", "#008b8b"],
+  ["dkgoldenrod", "#b8860b"],
+  ["dkgray", "#a9a9a9"],
+  ["dkgrey", "#a9a9a9"],
+  ["dkgreen", "#006400"],
+  ["dkkhaki", "#bdb76b"],
+  ["dkmagenta", "#8b008b"],
+  ["dkolivegreen", "#556b2f"],
+  ["dkorange", "#ff8c00"],
+  ["dkorchid", "#9932cc"],
+  ["dkred", "#8b0000"],
+  ["dksalmon", "#e9967a"],
+  ["dkseagreen", "#8fbc8b"],
+  ["dkslateblue", "#483d8b"],
+  ["dkslategray", "#2f4f4f"],
+  ["dkslategrey", "#2f4f4f"],
+  ["dkturquoise", "#00ced1"],
+  ["dkviolet", "#9400d3"],
   ["deeppink", "#ff1493"],
   ["deepskyblue", "#00bfff"],
   ["dimgray", "#696969"],
+  ["dimgrey", "#696969"],
   ["dodgerblue", "#1e90ff"],
   ["firebrick", "#b22222"],
   ["floralwhite", "#fffaf0"],
@@ -57,6 +79,7 @@ const presetColors: ReadonlyMap<string, string> = new Map([
   ["gold", "#ffd700"],
   ["goldenrod", "#daa520"],
   ["gray", "#808080"],
+  ["grey", "#808080"],
   ["green", "#008000"],
   ["greenyellow", "#adff2f"],
   ["honeydew", "#f0fff0"],
@@ -74,19 +97,45 @@ const presetColors: ReadonlyMap<string, string> = new Map([
   ["lightcyan", "#e0ffff"],
   ["lightgoldenrodyellow", "#fafad2"],
   ["lightgray", "#d3d3d3"],
+  ["lightgrey", "#d3d3d3"],
   ["lightgreen", "#90ee90"],
   ["lightpink", "#ffb6c1"],
   ["lightsalmon", "#ffa07a"],
   ["lightseagreen", "#20b2aa"],
   ["lightskyblue", "#87cefa"],
   ["lightslategray", "#778899"],
+  ["lightslategrey", "#778899"],
   ["lightsteelblue", "#b0c4de"],
   ["lightyellow", "#ffffe0"],
+  ["ltblue", "#add8e6"],
+  ["ltcoral", "#f08080"],
+  ["ltcyan", "#e0ffff"],
+  ["ltgoldenrodyellow", "#fafa78"],
+  ["ltgray", "#d3d3d3"],
+  ["ltgrey", "#d3d3d3"],
+  ["ltgreen", "#90ee90"],
+  ["ltpink", "#ffb6c1"],
+  ["ltsalmon", "#ffa07a"],
+  ["ltseagreen", "#20b2aa"],
+  ["ltskyblue", "#87cefa"],
+  ["ltslategray", "#778899"],
+  ["ltslategrey", "#778899"],
+  ["ltsteelblue", "#b0c4de"],
+  ["ltyellow", "#ffffe0"],
   ["lime", "#00ff00"],
   ["limegreen", "#32cd32"],
   ["linen", "#faf0e6"],
   ["magenta", "#ff00ff"],
   ["maroon", "#800000"],
+  ["medaquamarine", "#66cdaa"],
+  ["medblue", "#0000cd"],
+  ["medorchid", "#ba55d3"],
+  ["medpurple", "#9370db"],
+  ["medseagreen", "#3cb371"],
+  ["medslateblue", "#7b68ee"],
+  ["medspringgreen", "#00fa9a"],
+  ["medturquoise", "#48d1cc"],
+  ["medvioletred", "#c71585"],
   ["mediumaquamarine", "#66cdaa"],
   ["mediumblue", "#0000cd"],
   ["mediumorchid", "#ba55d3"],
@@ -132,6 +181,7 @@ const presetColors: ReadonlyMap<string, string> = new Map([
   ["skyblue", "#87ceeb"],
   ["slateblue", "#6a5acd"],
   ["slategray", "#708090"],
+  ["slategrey", "#708090"],
   ["snow", "#fffafa"],
   ["springgreen", "#00ff7f"],
   ["steelblue", "#4682b4"],
@@ -148,15 +198,7 @@ const presetColors: ReadonlyMap<string, string> = new Map([
   ["yellowgreen", "#9acd32"],
 ]);
 
-const presetColor = (name: string): string | undefined =>
-  presetColors.get(
-    name
-      .toLowerCase()
-      .replace(/^dk/, "dark")
-      .replace(/^lt/, "light")
-      .replace(/^med(?!ium)/, "medium")
-      .replace("grey", "gray"),
-  );
+const presetColor = (name: string): string | undefined => presetColors.get(name.toLowerCase());
 
 const colorElements = new Set(["srgbClr", "schemeClr", "sysClr", "prstClr", "scrgbClr", "hslClr"]);
 
