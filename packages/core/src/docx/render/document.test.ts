@@ -287,6 +287,67 @@ describe("DOCX renderer", () => {
     rendered.destroy();
   });
 
+  it("toggles every comment overlapping one anchor", () => {
+    const source = model("overlapping");
+    const doc: DocxDocument = {
+      ...source,
+      comments: [source.comments[0], { ...source.comments[0], id: "1" }],
+      sections: source.sections.map((section) => ({
+        ...section,
+        blocks: [
+          {
+            type: "paragraph",
+            properties: {},
+            runs: [{ type: "text" as const, text: "overlapping", comments: ["0", "1"] }],
+          },
+        ],
+      })),
+    };
+    const container = document.createElement("div");
+    const rendered = renderDocument(doc, container);
+    const anchor = container.querySelector<HTMLElement>(".orim-comment-anchor")!;
+
+    anchor.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    const balloons = Array.from(container.querySelectorAll<HTMLElement>(".orim-comment"));
+    expect(balloons).toHaveLength(2);
+    expect(balloons.map((balloon) => balloon.classList.contains("orim-comment-pinned"))).toEqual([
+      true,
+      true,
+    ]);
+    rendered.destroy();
+  });
+
+  it("toggles every balloon for a comment spanning pages", () => {
+    const source = model("spanning");
+    const paragraph = (text: string, pageBreakAfter = false) => ({
+      type: "paragraph" as const,
+      properties: pageBreakAfter ? { pageBreakAfter: true } : {},
+      runs: [{ type: "text" as const, text, comments: ["0"] }],
+    });
+    const doc: DocxDocument = {
+      ...source,
+      sections: source.sections.map((section) => ({
+        ...section,
+        blocks: [paragraph("before", true), paragraph("after")],
+      })),
+    };
+    const container = document.createElement("div");
+    const rendered = renderDocument(doc, container);
+    const anchors = Array.from(container.querySelectorAll<HTMLElement>(".orim-comment-anchor"));
+    const balloons = Array.from(container.querySelectorAll<HTMLElement>(".orim-comment"));
+    expect(anchors).toHaveLength(2);
+    expect(balloons).toHaveLength(2);
+
+    anchors[0]!.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+    expect(balloons.map((balloon) => balloon.classList.contains("orim-comment-pinned"))).toEqual([
+      true,
+      true,
+    ]);
+    rendered.destroy();
+  });
+
   it("numbers comment references by order of first appearance", () => {
     const source = model("text");
     const doc: DocxDocument = {

@@ -23,7 +23,7 @@ export const addComments = (
   pages: readonly Page[],
   comments: readonly DocxComment[],
   anchors: ReadonlyMap<string, readonly HTMLElement[]>,
-  balloons: Map<string, HTMLElement>,
+  balloons: Map<string, HTMLElement[]>,
   scope: HTMLElement,
 ): (() => void) => {
   const byId = new Map(comments.map((comment) => [comment.id, comment]));
@@ -45,7 +45,9 @@ export const addComments = (
       const balloon = document.createElement("div");
       balloon.className = "orim-comment";
       balloon.dataset.comment = id;
-      balloons.set(id, balloon);
+      const commentBalloons = balloons.get(id) ?? [];
+      commentBalloons.push(balloon);
+      balloons.set(id, commentBalloons);
       balloon.style.top = `${Math.max(top, nextTop)}px`;
       if (comment.done) balloon.classList.add("orim-comment--done");
       const author = document.createElement("div");
@@ -78,24 +80,25 @@ export const addComments = (
     }
   }
 
-  const highlight = (id: string | undefined, active: boolean) => {
-    if (!id) return;
-    const balloon = balloons.get(id);
+  const highlight = (id: string, active: boolean) => {
+    const commentBalloons = balloons.get(id) ?? [];
     const pinned =
-      balloon?.classList.contains("orim-comment-pinned") ||
+      commentBalloons.some((balloon) => balloon.classList.contains("orim-comment-pinned")) ||
       anchors.get(id)?.some((anchor) => anchor.classList.contains("orim-comment-pinned"));
     for (const anchor of anchors.get(id) ?? []) {
       anchor.classList.toggle("orim-comment-active", active || Boolean(pinned));
     }
-    balloon?.classList.toggle("orim-comment-active", active || Boolean(pinned));
+    for (const balloon of commentBalloons)
+      balloon.classList.toggle("orim-comment-active", active || Boolean(pinned));
   };
-  const togglePinned = (id: string | undefined) => {
-    if (!id) return;
-    const balloon = balloons.get(id);
-    const active = !balloon?.classList.contains("orim-comment-pinned");
+  const togglePinned = (id: string) => {
+    const commentBalloons = balloons.get(id) ?? [];
+    const active = !commentBalloons.some((balloon) =>
+      balloon.classList.contains("orim-comment-pinned"),
+    );
     for (const anchor of anchors.get(id) ?? [])
       anchor.classList.toggle("orim-comment-pinned", active);
-    balloon?.classList.toggle("orim-comment-pinned", active);
+    for (const balloon of commentBalloons) balloon.classList.toggle("orim-comment-pinned", active);
     highlight(id, active);
   };
   const targetFor = (event: Event): HTMLElement | undefined => {
@@ -106,21 +109,23 @@ export const addComments = (
       ) ?? undefined
     );
   };
-  const commentId = (element: HTMLElement): string | undefined =>
-    element.dataset.comment ?? element.dataset.c?.split(" ")[0];
+  const commentIds = (element: HTMLElement): readonly string[] => {
+    if (element.dataset.comment) return [element.dataset.comment];
+    return element.dataset.c?.split(/\s+/).filter(Boolean) ?? [];
+  };
   const onMouseOver = (event: MouseEvent) => {
     const target = targetFor(event);
     if (target && !(event.relatedTarget instanceof Node && target.contains(event.relatedTarget)))
-      highlight(commentId(target), true);
+      for (const id of commentIds(target)) highlight(id, true);
   };
   const onMouseOut = (event: MouseEvent) => {
     const target = targetFor(event);
     if (target && !(event.relatedTarget instanceof Node && target.contains(event.relatedTarget)))
-      highlight(commentId(target), false);
+      for (const id of commentIds(target)) highlight(id, false);
   };
   const onClick = (event: MouseEvent) => {
     const target = targetFor(event);
-    if (target) togglePinned(commentId(target));
+    if (target) for (const id of commentIds(target)) togglePinned(id);
   };
   scope.addEventListener("mouseover", onMouseOver);
   scope.addEventListener("mouseout", onMouseOut);
