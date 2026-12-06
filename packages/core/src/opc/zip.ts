@@ -99,6 +99,7 @@ export interface ZipArchive {
 
 type CentralEntry = {
   readonly name: string;
+  readonly nameBytes: Uint8Array;
   readonly method: number;
   readonly crc: number;
   readonly size: number;
@@ -171,14 +172,13 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     }
     const entryLength = CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength + extraLength + commentLength;
     if (cursor + entryLength > directoryEnd) throw new Error("Invalid ZIP central directory.");
-    const name = decoder.decode(
-      bytes.subarray(
-        cursor + CENTRAL_DIRECTORY_HEADER_LENGTH,
-        cursor + CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength,
-      ),
+    const nameBytes = bytes.subarray(
+      cursor + CENTRAL_DIRECTORY_HEADER_LENGTH,
+      cursor + CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength,
     );
     const entry = {
-      name,
+      name: decoder.decode(nameBytes),
+      nameBytes,
       method,
       crc,
       size,
@@ -187,7 +187,7 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
       dataDescriptor: (flags & 8) !== 0,
     };
     centralEntries.push(entry);
-    entries.set(name, entry);
+    entries.set(entry.name, entry);
     cursor += entryLength;
   }
 
@@ -237,6 +237,16 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     for (let index = 1; index < ordered.length; index++) {
       if (ordered[index]!.entry.offset < ordered[index - 1]!.requiredEnd)
         throw new Error("Invalid ZIP: overlapping entries.");
+    }
+    for (const layout of ordered) {
+      const local = layout.entry.offset;
+      const nameOffset = local + LOCAL_FILE_HEADER_LENGTH;
+      const nameBytes = bytes.subarray(nameOffset, nameOffset + u16(view, local + 26));
+      if (
+        nameBytes.length !== layout.entry.nameBytes.length ||
+        layout.entry.nameBytes.some((byte, index) => nameBytes[index] !== byte)
+      )
+        throw new Error(`Invalid ZIP local header name: ${layout.entry.name}`);
     }
     layouts = new Map(ordered.map((layout) => [layout.entry, layout]));
     return layouts;
