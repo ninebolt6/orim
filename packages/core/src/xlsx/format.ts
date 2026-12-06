@@ -134,11 +134,8 @@ const tokenize = (format: string): readonly FormatSection[] => {
       const conditional = /^(<=|>=|<>|=|<|>)(-?\d+(?:\.\d+)?)$/.exec(directive);
       if (conditional) {
         const operator = conditional[1];
-        if (isComparisonOperator(operator)) {
+        if (isComparisonOperator(operator))
           section.condition ??= { operator, value: Number(conditional[2]) };
-        } else {
-          section.valid = false;
-        }
       } else if (lower in namedColors) {
         section.color = namedColors[lower];
       } else {
