@@ -6,6 +6,8 @@ const LOCAL_FILE_SIGNATURE = 0x04034b50;
 const END_OF_CENTRAL_DIRECTORY_LENGTH = 22;
 const CENTRAL_DIRECTORY_HEADER_LENGTH = 46;
 const LOCAL_FILE_HEADER_LENGTH = 30;
+const DATA_DESCRIPTOR_SIGNATURE = 0x08074b50;
+const DATA_DESCRIPTOR_MINIMUM_LENGTH = 12;
 
 const bomEncoding = (bytes: Uint8Array): string | undefined => {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return "utf-16le";
@@ -95,6 +97,22 @@ export interface ZipArchive {
   paths(): string[];
 }
 
+type CentralEntry = {
+  readonly name: string;
+  readonly method: number;
+  readonly crc: number;
+  readonly size: number;
+  readonly compressedSize: number;
+  readonly offset: number;
+  readonly dataDescriptor: boolean;
+};
+
+type LocalLayout = {
+  readonly entry: CentralEntry;
+  readonly dataStart: number;
+  readonly requiredEnd: number;
+};
+
 export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (
@@ -129,10 +147,8 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
   const directoryEnd = directoryOffset + directorySize;
   if (directoryEnd > end) throw new Error("Invalid ZIP central directory.");
 
-  const entries = new Map<
-    string,
-    { method: number; size: number; compressedSize: number; offset: number }
-  >();
+  const entries = new Map<string, CentralEntry>();
+  const centralEntries: CentralEntry[] = [];
   let cursor = directoryOffset;
   for (let i = 0; i < count; i++) {
     if (
@@ -143,6 +159,7 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     const flags = u16(view, cursor + 8);
     if (flags & 1) throw new Error("Encrypted ZIP entries are not supported.");
     const method = u16(view, cursor + 10);
+    const crc = u32(view, cursor + 16);
     const compressedSize = u32(view, cursor + 20);
     const size = u32(view, cursor + 24);
     const nameLength = u16(view, cursor + 28);
@@ -160,9 +177,70 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
         cursor + CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength,
       ),
     );
-    entries.set(name, { method, size, compressedSize, offset: localOffset });
+    const entry = {
+      name,
+      method,
+      crc,
+      size,
+      compressedSize,
+      offset: localOffset,
+      dataDescriptor: (flags & 8) !== 0,
+    };
+    centralEntries.push(entry);
+    entries.set(name, entry);
     cursor += entryLength;
   }
+
+  const dataDescriptorLength = (entry: CentralEntry, dataEnd: number): number => {
+    if (!entry.dataDescriptor) return 0;
+    const unsignedDescriptor =
+      withinArchive(dataEnd, DATA_DESCRIPTOR_MINIMUM_LENGTH) &&
+      u32(view, dataEnd) === entry.crc &&
+      u32(view, dataEnd + 4) === entry.compressedSize &&
+      u32(view, dataEnd + 8) === entry.size;
+    const signedDescriptor =
+      withinArchive(dataEnd, 4) && u32(view, dataEnd) === DATA_DESCRIPTOR_SIGNATURE;
+    // An unsigned descriptor can start with the signature value when the CRC collides with it.
+    return signedDescriptor && !unsignedDescriptor
+      ? DATA_DESCRIPTOR_MINIMUM_LENGTH + 4
+      : DATA_DESCRIPTOR_MINIMUM_LENGTH;
+  };
+
+  let layouts: ReadonlyMap<CentralEntry, LocalLayout> | undefined;
+  const localLayouts = (): ReadonlyMap<CentralEntry, LocalLayout> => {
+    if (layouts) return layouts;
+    const ordered = centralEntries
+      .map((entry): LocalLayout => {
+        const local = entry.offset;
+        if (
+          !withinArchive(local, LOCAL_FILE_HEADER_LENGTH) ||
+          u32(view, local) !== LOCAL_FILE_SIGNATURE
+        )
+          throw new Error(`Invalid ZIP local header: ${entry.name}`);
+        const nameLength = u16(view, local + 26);
+        const extraLength = u16(view, local + 28);
+        const dataOffset = local + LOCAL_FILE_HEADER_LENGTH;
+        if (nameLength + extraLength > bytes.byteLength - dataOffset)
+          throw new Error(`Invalid ZIP local header: ${entry.name}`);
+        const dataStart = dataOffset + nameLength + extraLength;
+        const dataEnd = dataStart + entry.compressedSize;
+        const descriptorLength = dataDescriptorLength(entry, dataEnd);
+        if (entry.compressedSize + descriptorLength > directoryOffset - dataStart)
+          throw new Error(`Invalid ZIP entry data: ${entry.name}`);
+        return {
+          entry,
+          dataStart,
+          requiredEnd: dataEnd + descriptorLength,
+        };
+      })
+      .sort((left, right) => left.entry.offset - right.entry.offset);
+    for (let index = 1; index < ordered.length; index++) {
+      if (ordered[index]!.entry.offset < ordered[index - 1]!.requiredEnd)
+        throw new Error("Invalid ZIP: overlapping entries.");
+    }
+    layouts = new Map(ordered.map((layout) => [layout.entry, layout]));
+    return layouts;
+  };
 
   let remaining = Math.max(256 * 1024 * 1024, bytes.byteLength * 8);
   return {
@@ -174,21 +252,8 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
       if ((entry.method === 8 && entry.size > MAX_ENTRY_SIZE) || entry.size > remaining)
         throw new Error(`ZIP entry exceeds the decompressed size limit: ${path}`);
       remaining -= entry.size;
-      const local = entry.offset;
-      if (
-        !withinArchive(local, LOCAL_FILE_HEADER_LENGTH) ||
-        u32(view, local) !== LOCAL_FILE_SIGNATURE
-      )
-        throw new Error(`Invalid ZIP local header: ${path}`);
-      const nameLength = u16(view, local + 26);
-      const extraLength = u16(view, local + 28);
-      const dataOffset = local + LOCAL_FILE_HEADER_LENGTH;
-      if (nameLength + extraLength > bytes.byteLength - dataOffset)
-        throw new Error(`Invalid ZIP local header: ${path}`);
-      const start = dataOffset + nameLength + extraLength;
-      if (entry.compressedSize > directoryOffset - start)
-        throw new Error(`Invalid ZIP entry data: ${path}`);
-      const compressed = bytes.subarray(start, start + entry.compressedSize);
+      const layout = localLayouts().get(entry)!;
+      const compressed = bytes.subarray(layout.dataStart, layout.dataStart + entry.compressedSize);
       let content: Uint8Array;
       if (entry.method === 0) content = compressed.slice();
       else if (entry.method === 8) content = await inflateRaw(compressed, entry.size);

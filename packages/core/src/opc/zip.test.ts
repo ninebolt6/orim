@@ -179,6 +179,85 @@ describe("ZIP reader", () => {
     );
   });
 
+  it("rejects entry data overlapping another local header", async () => {
+    const bytes = new Uint8Array(
+      zipSync({ "a.txt": strToU8("alpha"), "b.txt": strToU8("bravo") }, { level: 0 }),
+    );
+    const central = findSignature(bytes, 0x02014b50);
+    const [firstLocal, secondLocal] = findSignatures(bytes, 0x04034b50);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const dataStart =
+      firstLocal +
+      30 +
+      view.getUint16(firstLocal + 26, true) +
+      view.getUint16(firstLocal + 28, true);
+    const overlappingSize = secondLocal - dataStart + 1;
+    view.setUint32(central + 20, overlappingSize, true);
+    view.setUint32(central + 24, overlappingSize, true);
+    await expect(openZip(bytes).read("a.txt")).rejects.toThrow("Invalid ZIP: overlapping entries.");
+  });
+
+  it("rejects entries sharing a local header", async () => {
+    const bytes = new Uint8Array(
+      zipSync({ "a.txt": strToU8("alpha"), "b.txt": strToU8("bravo") }, { level: 0 }),
+    );
+    const centrals = findSignatures(bytes, 0x02014b50);
+    const firstLocal = findSignature(bytes, 0x04034b50);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    view.setUint32(centrals[1]! + 42, firstLocal, true);
+    await expect(openZip(bytes).read("b.txt")).rejects.toThrow("Invalid ZIP: overlapping entries.");
+  });
+
+  it("reads valid archives whose central order differs from local order", async () => {
+    const bytes = new Uint8Array(
+      zipSync({ "a.txt": strToU8("alpha"), "b.txt": strToU8("bravo") }, { level: 0 }),
+    );
+    const centrals = findSignatures(bytes, 0x02014b50);
+    const firstLength = centrals[1]! - centrals[0]!;
+    const eocd = findSignature(bytes, 0x06054b50);
+    const secondLength = eocd - centrals[1]!;
+    expect(secondLength).toBe(firstLength);
+    const first = bytes.slice(centrals[0]!, centrals[1]!);
+    bytes.copyWithin(centrals[0]!, centrals[1]!, eocd);
+    bytes.set(first, centrals[1]!);
+    const archive = openZip(bytes);
+    await expect(archive.text("a.txt")).resolves.toBe("alpha");
+    await expect(archive.text("b.txt")).resolves.toBe("bravo");
+  });
+
+  it("reads entries with a data descriptor before the central directory", async () => {
+    for (const signed of [false, true]) {
+      const bytes = withDataDescriptor(
+        new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 })),
+        signed,
+      );
+      await expect(openZip(bytes).text("file.txt")).resolves.toBe("content");
+    }
+  });
+
+  it("rejects a signed data descriptor overlapped by the central directory", async () => {
+    const bytes = withDataDescriptor(
+      new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 })),
+      true,
+      false,
+    );
+    await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP entry data: file.txt",
+    );
+  });
+
+  it("rejects entries without room for their declared data descriptor", async () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const central = findSignature(bytes, 0x02014b50);
+    const local = findSignature(bytes, 0x04034b50);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    view.setUint16(central + 8, view.getUint16(central + 8, true) | 8, true);
+    view.setUint16(local + 6, view.getUint16(local + 6, true) | 8, true);
+    await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP entry data: file.txt",
+    );
+  });
+
   it("rejects ZIP64 archives explicitly", () => {
     const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
     const eocd = findSignature(bytes, 0x06054b50);
@@ -187,9 +266,44 @@ describe("ZIP reader", () => {
   });
 });
 
-const findSignature = (bytes: Uint8Array, signature: number): number => {
+const findSignatures = (bytes: Uint8Array, signature: number): number[] => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const offsets: number[] = [];
   for (let offset = 0; offset <= bytes.byteLength - 4; offset++)
-    if (view.getUint32(offset, true) === signature) return offset;
-  throw new Error("Signature not found.");
+    if (view.getUint32(offset, true) === signature) offsets.push(offset);
+  if (!offsets.length) throw new Error("Signature not found.");
+  return offsets;
+};
+
+const findSignature = (bytes: Uint8Array, signature: number): number =>
+  findSignatures(bytes, signature)[0]!;
+
+const withDataDescriptor = (bytes: Uint8Array, signed: boolean, complete = true): Uint8Array => {
+  const central = findSignature(bytes, 0x02014b50);
+  const local = findSignature(bytes, 0x04034b50);
+  const eocd = findSignature(bytes, 0x06054b50);
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const dataStart =
+    local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+  const compressedSize = view.getUint32(central + 20, true);
+  const dataEnd = dataStart + compressedSize;
+  if (dataEnd !== central) throw new Error("Test fixture expected packed ZIP records.");
+  const length = signed && complete ? 16 : 12;
+  const output = new Uint8Array(bytes.byteLength + length);
+  output.set(bytes.subarray(0, dataEnd));
+  output.set(bytes.subarray(dataEnd), dataEnd + length);
+  const outputView = new DataView(output.buffer, output.byteOffset, output.byteLength);
+  const fields = dataEnd + (signed ? 4 : 0);
+  if (signed) outputView.setUint32(dataEnd, 0x08074b50, true);
+  outputView.setUint32(fields, view.getUint32(central + 16, true), true);
+  outputView.setUint32(fields + 4, compressedSize, true);
+  if (complete) outputView.setUint32(fields + 8, view.getUint32(central + 24, true), true);
+  outputView.setUint16(local + 6, outputView.getUint16(local + 6, true) | 8, true);
+  outputView.setUint16(
+    central + length + 8,
+    outputView.getUint16(central + length + 8, true) | 8,
+    true,
+  );
+  outputView.setUint32(eocd + length + 16, view.getUint32(eocd + 16, true) + length, true);
+  return output;
 };
