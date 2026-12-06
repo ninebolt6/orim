@@ -12,6 +12,7 @@ export const App = ({ initialLoad }: AppProps) => {
   const [view, setView] = useState<View | null>(null);
   const [changes, setChanges] = useState<ChangesMode>("markup");
   const [comments, setComments] = useState(true);
+  const [zoom, setZoom] = useState<number | "fit-width">("fit-width");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [dropVisible, setDropVisible] = useState(false);
@@ -163,6 +164,25 @@ export const App = ({ initialLoad }: AppProps) => {
               />
               Comments
             </label>
+            <select
+              aria-label="Zoom"
+              className="zoom-select"
+              onChange={(event) =>
+                setZoom(
+                  event.currentTarget.value === "fit-width"
+                    ? "fit-width"
+                    : Number(event.currentTarget.value),
+                )
+              }
+              value={zoom}
+            >
+              <option value="fit-width">Fit width</option>
+              {[50, 75, 100, 125, 150, 200].map((percent) => (
+                <option key={percent} value={percent / 100}>
+                  {percent}%
+                </option>
+              ))}
+            </select>
           </>
         )}
       </header>
@@ -185,7 +205,7 @@ export const App = ({ initialLoad }: AppProps) => {
           document={view.document}
           changes={changes}
           comments={comments}
-          fitToWidth
+          zoom={zoom}
         />
       )}
       {view?.kind === "xlsx" && (

@@ -346,7 +346,6 @@ describe("sample DOCX in Chromium", () => {
     container.style.width = "420px";
     const rendered = renderDocument(singlePageDocument(), container, {
       comments: false,
-      fitToWidth: true,
     });
     const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
     const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
@@ -368,12 +367,33 @@ describe("sample DOCX in Chromium", () => {
     container.remove();
   });
 
+  it("applies a fixed numeric zoom independently of resizing", async () => {
+    const container = createContainer();
+    container.style.width = "620px";
+    const rendered = renderDocument(singlePageDocument(), container, {
+      comments: false,
+      zoom: 0.5,
+    });
+    const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
+    const scale = () => Number.parseFloat(wrapper.style.getPropertyValue("--orim-fit-scale"));
+    const naturalWidth = (595 * 96) / 72;
+    expect(scale()).toBeCloseTo(0.5, 5);
+    expect(Math.abs(wrapper.getBoundingClientRect().width - naturalWidth * 0.5)).toBeLessThan(1);
+
+    container.style.width = "420px";
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(scale()).toBeCloseTo(0.5, 5);
+    expect(Math.abs(wrapper.getBoundingClientRect().width - naturalWidth * 0.5)).toBeLessThan(1);
+    rendered.destroy();
+    container.remove();
+  });
+
   it("scales mixed-orientation pages by their own width", async () => {
     const container = createContainer();
     container.style.width = "620px";
     const rendered = renderDocument(await sampleDocument(), container, {
       comments: false,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
     const wrappers = Array.from(container.querySelectorAll<HTMLElement>(".orim-page-wrap"));
@@ -400,7 +420,7 @@ describe("sample DOCX in Chromium", () => {
     container.style.overflowY = "auto";
     const rendered = renderDocument(deletedParagraphDocument(), container, {
       comments: false,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const scale = () =>
       Number.parseFloat(
@@ -433,7 +453,7 @@ describe("sample DOCX in Chromium", () => {
     container.style.overflowY = "auto";
     const rendered = renderDocument(shortPageDocument(), container, {
       comments: false,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const scale = () =>
       Number.parseFloat(
@@ -458,7 +478,7 @@ describe("sample DOCX in Chromium", () => {
     container.style.width = "420px";
     const rendered = renderDocument(shortPageDocument(), container, {
       comments: false,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const scale = () =>
       Number.parseFloat(
@@ -489,7 +509,7 @@ describe("sample DOCX in Chromium", () => {
     container.style.overflowY = "auto";
     const rendered = renderDocument(commentedShortPageDocument(), container, {
       comments: true,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const scale = () =>
       Number.parseFloat(
@@ -519,7 +539,7 @@ describe("sample DOCX in Chromium", () => {
     container.style.overflowY = "auto";
     const rendered = renderDocument(shortPageDocument(430), container, {
       comments: false,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const scale = () =>
       Number.parseFloat(
@@ -611,7 +631,7 @@ describe("sample DOCX in Chromium", () => {
 
     const rendered = renderDocument(dynamicPageDocument, container, {
       comments: false,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const scale = () =>
       Number.parseFloat(
@@ -650,7 +670,7 @@ describe("sample DOCX in Chromium", () => {
     outer.append(container);
     const rendered = renderDocument(twoShortPageDocument(), container, {
       comments: false,
-      fitToWidth: true,
+      zoom: "fit-width",
     });
     const scale = () =>
       Number.parseFloat(
@@ -692,7 +712,7 @@ describe("sample DOCX in Chromium", () => {
   it("includes the comment lane when fitting pages to the container width", () => {
     const container = createContainer();
     container.style.width = "420px";
-    const rendered = renderDocument(singlePageDocument(), container, { fitToWidth: true });
+    const rendered = renderDocument(singlePageDocument(), container, { zoom: "fit-width" });
     const pagesRoot = container.querySelector<HTMLElement>(".orim-pages")!;
     const wrapper = container.querySelector<HTMLElement>(".orim-page-wrap")!;
     const lane = container.querySelector<HTMLElement>(".orim-page-comments")!;
@@ -818,7 +838,7 @@ describe("sample DOCX in Chromium", () => {
 
   it("keeps the bullet marker visible inside the page", async () => {
     const container = createContainer();
-    const rendered = renderDocument(await sampleDocument(), container);
+    const rendered = renderDocument(await sampleDocument(), container, { zoom: 1 });
     const paragraph = Array.from(container.querySelectorAll<HTMLElement>(".orim-paragraph")).find(
       (item) => item.textContent?.includes("Bullet item"),
     )!;

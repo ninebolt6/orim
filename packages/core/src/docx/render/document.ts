@@ -16,8 +16,8 @@ export type ChangesMode = "markup" | "final" | "original";
 export interface RenderDocumentOptions {
   changes?: ChangesMode;
   comments?: boolean;
-  /** Scale each page down when it is wider than its container. Render-time only. */
-  fitToWidth?: boolean;
+  /** Page zoom: `"fit-width"` scales wide pages down to the container; a number is a fixed scale. Render-time only. */
+  zoom?: number | "fit-width";
 }
 
 export interface RenderOptions extends RenderDocumentOptions {
@@ -80,7 +80,12 @@ export const renderDocument = (
   let cancelled = false;
   let root: HTMLDivElement | undefined;
   let removeCommentListeners = () => {};
-  const fitToWidth = options.fitToWidth === true;
+  const zoom = options.zoom ?? "fit-width";
+  const validZoom =
+    zoom === "fit-width" || (typeof zoom === "number" && Number.isFinite(zoom) && zoom > 0);
+  if (!validZoom) throw new Error('zoom must be a positive finite number or "fit-width"');
+  const fitToWidth = zoom === "fit-width";
+  const fixedScale = typeof zoom === "number" ? zoom : 1;
   let context: RenderContext = {
     doc,
     comments: options.comments !== false,
@@ -96,20 +101,28 @@ export const renderDocument = (
   let scaleWidth: number | undefined;
   let scaleUpdateFrame: number | undefined;
   const updateScale = (): void => {
-    if (!fitToWidth || !root || !renderedPages.length) return;
+    if (!root || !renderedPages.length) return;
     const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
     if (!pagesRoot) return;
     const style = getComputedStyle(pagesRoot);
     const measureAvailable = (): number =>
       pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     const applyScaleWidth = (): void => {
-      if (scaleWidth === undefined) return;
+      if (fitToWidth && scaleWidth === undefined) return;
       for (const page of renderedPages) {
         const naturalWidth = naturalPageWidth(page, context.comments);
-        const scale = scaleWidth > 0 && naturalWidth > scaleWidth ? scaleWidth / naturalWidth : 1;
+        const scale = fitToWidth
+          ? scaleWidth > 0 && naturalWidth > scaleWidth
+            ? scaleWidth / naturalWidth
+            : 1
+          : fixedScale;
         page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
       }
     };
+    if (!fitToWidth) {
+      applyScaleWidth();
+      return;
+    }
     const available = measureAvailable();
     if (scaleWidth === undefined || available < scaleWidth - 0.5) {
       scaleWidth = available;
@@ -217,7 +230,7 @@ export const renderDocx = async (
       renderDocument(doc, container, {
         changes: options.changes,
         comments: options.comments,
-        fitToWidth: options.fitToWidth,
+        zoom: options.zoom,
       }),
   );
 };
