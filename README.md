@@ -17,6 +17,19 @@ Each renderer appends one renderer-owned root element to the host element you pa
 
 React viewers use the same contract through dedicated inner mount nodes, so React-managed children outside that mount are not removed by imperative rendering.
 
+## Parsing Office files
+
+`parseOffice` detects DOCX, XLSX and PPTX from the package's office-document relationship and main-part content type rather than the file name or extension. It opens the package once and returns a discriminated result whose narrowed `document`, `workbook` or `presentation` field is the immutable parsed model:
+
+```ts
+import { parseOffice } from "@orim/core";
+
+const parsed = await parseOffice(file);
+if (parsed.kind === "docx") console.log(parsed.document.sections.length);
+```
+
+Word document/template, Excel workbook/template and PowerPoint presentation/template/slideshow main parts are supported, including macro-enabled variants; embedded macros are never executed. Strict OOXML is supported for spreadsheets. Strict Word and PowerPoint packages and unsupported main-part content types fail with explicit errors. Format-specific `parseDocx`, `parseXlsx` and `parsePptx` remain available when the format is already known.
+
 ## DOCX (vanilla)
 
 Add the controls below, then run the TypeScript in your browser entry module.
@@ -143,17 +156,14 @@ Render this component from your React application. Parsing happens in the file-c
 ```tsx
 import { useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { parseDocx, parsePptx, parseXlsx } from "@orim/core";
-import type { DocxDocument, PptxPresentation, XlsxWorkbook } from "@orim/core";
+import { parseOffice } from "@orim/core";
+import type { ParsedOffice } from "@orim/core";
 import { DocxViewer, PptxViewer, XlsxViewer } from "@orim/react";
 import "@orim/core/docx.css";
 import "@orim/core/pptx.css";
 import "@orim/core/xlsx.css";
 
-type View =
-  | { kind: "docx"; document: DocxDocument }
-  | { kind: "xlsx"; workbook: XlsxWorkbook }
-  | { kind: "pptx"; presentation: PptxPresentation };
+type View = ParsedOffice;
 
 export const OfficeViewer = () => {
   const [view, setView] = useState<View | null>(null);
@@ -169,12 +179,7 @@ export const OfficeViewer = () => {
     setLoading(true);
     setError("");
     try {
-      const extension = file.name.toLowerCase().match(/\.([^.]+)$/)?.[1];
-      let next: View;
-      if (extension === "docx") next = { kind: "docx", document: await parseDocx(file) };
-      else if (extension === "xlsx") next = { kind: "xlsx", workbook: await parseXlsx(file) };
-      else if (extension === "pptx") next = { kind: "pptx", presentation: await parsePptx(file) };
-      else throw new Error("Open a .docx, .xlsx or .pptx file.");
+      const next = await parseOffice(file);
       if (request === requestId.current) setView(next);
     } catch (reason) {
       if (request === requestId.current)
