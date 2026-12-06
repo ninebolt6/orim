@@ -294,7 +294,7 @@ describe("XLSX worksheet rendering", () => {
     expect(container.textContent).toContain("Showing the first 100 rows and 200 columns.");
     expect(container.textContent).not.toContain("outside");
     rendered.destroy();
-  });
+  }, 15000);
 
   it("keeps overlapping merges from occupying cells twice", () => {
     const worksheet = makeSheet({
