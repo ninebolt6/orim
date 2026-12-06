@@ -164,25 +164,6 @@ export const App = ({ initialLoad }: AppProps) => {
               />
               Comments
             </label>
-            <select
-              aria-label="Zoom"
-              className="zoom-select"
-              onChange={(event) =>
-                setZoom(
-                  event.currentTarget.value === "fit-width"
-                    ? "fit-width"
-                    : Number(event.currentTarget.value),
-                )
-              }
-              value={zoom}
-            >
-              <option value="fit-width">Fit width</option>
-              {[50, 75, 100, 125, 150, 200].map((percent) => (
-                <option key={percent} value={percent / 100}>
-                  {percent}%
-                </option>
-              ))}
-            </select>
           </>
         )}
       </header>
@@ -213,6 +194,27 @@ export const App = ({ initialLoad }: AppProps) => {
       )}
       {view?.kind === "pptx" && (
         <PptxViewer className="viewer viewer-pptx" presentation={view.presentation} />
+      )}
+      {view?.kind === "docx" && (
+        <select
+          aria-label="Zoom"
+          className="zoom-select"
+          onChange={(event) =>
+            setZoom(
+              event.currentTarget.value === "fit-width"
+                ? "fit-width"
+                : Number(event.currentTarget.value),
+            )
+          }
+          value={zoom}
+        >
+          <option value="fit-width">Fit width</option>
+          {[50, 75, 100, 125, 150, 200].map((percent) => (
+            <option key={percent} value={percent / 100}>
+              {percent}%
+            </option>
+          ))}
+        </select>
       )}
       <div className={`drop-hint${dropVisible ? " visible" : ""}`}>
         Drop a Word, Excel or PowerPoint file to open
