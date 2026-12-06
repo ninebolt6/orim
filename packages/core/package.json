@@ -1,7 +1,7 @@
 {
   "name": "@orim/core",
   "version": "0.1.0",
-  "description": "Small, dependency-free DOCX and XLSX viewers for the browser",
+  "description": "Small, dependency-free DOCX, XLSX and PPTX viewers for the browser",
   "license": "MIT",
   "files": [
     "dist"
@@ -15,6 +15,18 @@
       "types": "./src/index.ts",
       "import": "./src/index.ts"
     },
+    "./docx": {
+      "types": "./src/docx/index.ts",
+      "import": "./src/docx/index.ts"
+    },
+    "./xlsx": {
+      "types": "./src/xlsx/index.ts",
+      "import": "./src/xlsx/index.ts"
+    },
+    "./pptx": {
+      "types": "./src/pptx/index.ts",
+      "import": "./src/pptx/index.ts"
+    },
     "./docx.css": "./src/docx/render/styles.css",
     "./xlsx.css": "./src/xlsx/render/styles.css",
     "./pptx.css": "./src/pptx/render/styles.css"
@@ -25,12 +37,24 @@
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
       },
+      "./docx": {
+        "types": "./dist/docx/index.d.ts",
+        "import": "./dist/docx/index.js"
+      },
+      "./xlsx": {
+        "types": "./dist/xlsx/index.d.ts",
+        "import": "./dist/xlsx/index.js"
+      },
+      "./pptx": {
+        "types": "./dist/pptx/index.d.ts",
+        "import": "./dist/pptx/index.js"
+      },
       "./docx.css": "./dist/docx.css",
       "./xlsx.css": "./dist/xlsx.css",
       "./pptx.css": "./dist/pptx.css"
     }
   },
   "scripts": {
-    "build": "vp pack && node ../../scripts/copy-core-style.mjs"
+    "build": "vp pack"
   }
 }

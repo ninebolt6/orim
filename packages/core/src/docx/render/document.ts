@@ -9,7 +9,7 @@ import { resolveDocumentParagraphMarks } from "./revisions";
 import { acquireContainerLease } from "../../common/lease";
 import { createObjectUrls } from "../../common/media";
 import { renderParsed } from "../../common/render-file";
-import type { PackageInput } from "../../opc/package";
+import type { OfficeSource } from "../../source";
 
 export type ChangesMode = "markup" | "final" | "original";
 
@@ -20,7 +20,7 @@ export interface RenderDocumentOptions {
   zoom?: number | "fit-width";
 }
 
-export interface RenderOptions extends RenderDocumentOptions {
+export interface RenderDocxOptions extends RenderDocumentOptions {
   signal?: AbortSignal;
 }
 
@@ -219,9 +219,9 @@ export const renderDocument = (
 };
 
 export const renderDocx = async (
-  input: PackageInput,
+  input: OfficeSource,
   container: HTMLElement,
-  options: RenderOptions = {},
+  options: RenderDocxOptions = {},
 ): Promise<RenderedDocument> => {
   return renderParsed(
     () => parseDocx(input),

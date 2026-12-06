@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { HTMLAttributes, JSX } from "react";
-import { renderWorksheet } from "@orim/core";
-import type { XlsxWorkbook } from "@orim/core";
+import { renderWorksheet } from "@orim/core/xlsx";
+import type { XlsxWorkbook } from "@orim/core/xlsx";
 
 export interface XlsxViewerProps extends HTMLAttributes<HTMLDivElement> {
   workbook: XlsxWorkbook | null | undefined;

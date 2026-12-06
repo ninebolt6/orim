@@ -2,7 +2,7 @@ import { acquireContainerLease } from "../../common/lease";
 import { createObjectUrls } from "../../common/media";
 import { renderParsed } from "../../common/render-file";
 import { safeHref, validColor } from "../../common/sanitize";
-import type { PackageInput } from "../../opc/package";
+import type { OfficeSource } from "../../source";
 import type {
   Bounds,
   Fill,
@@ -342,7 +342,7 @@ export const renderPresentation = (
 };
 
 export const renderPptx = (
-  input: PackageInput,
+  input: OfficeSource,
   container: HTMLElement,
   options: RenderPptxOptions = {},
 ): Promise<RenderedPresentation> =>

@@ -1,8 +1,9 @@
 import { openZip, type ZipArchive } from "./zip";
 import { attr, descendants } from "../common/xml";
 import type { MediaPart } from "../common/media";
+import type { OfficeSource } from "../source";
 
-export type PackageInput = ArrayBuffer | Uint8Array | Blob;
+export type PackageInput = OfficeSource;
 
 export interface Relationship {
   readonly id: string;

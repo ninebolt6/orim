@@ -1,10 +1,9 @@
 export { parseDocx } from "./parse";
 export { renderDocx, renderDocument } from "./render/document";
-export { COMMENT_LANE_WIDTH_PT } from "./render/paginate";
 export type {
   ChangesMode,
   RenderDocumentOptions,
-  RenderOptions,
+  RenderDocxOptions,
   RenderedDocument,
 } from "./render/document";
 export type {
@@ -13,6 +12,8 @@ export type {
   ChangeMark,
   DocxComment,
   DocxDocument,
+  DocxSection,
+  ImagePart,
   Inline,
   Paragraph,
   ParagraphProperties,
@@ -23,3 +24,4 @@ export type {
   TableRow,
   TextStyle,
 } from "./model";
+export type { OfficeSource } from "../source";

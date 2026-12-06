@@ -10,7 +10,12 @@ export default defineConfig({
     platform: "browser",
     target: "es2022",
     inputOptions: {
-      external: ["react", "react-dom", "react/jsx-runtime", "@orim/core"],
+      external: (id) =>
+        id === "react" ||
+        id === "react-dom" ||
+        id === "react/jsx-runtime" ||
+        id === "@orim/core" ||
+        id.startsWith("@orim/core/"),
     },
     deps: {
       neverBundle: true,

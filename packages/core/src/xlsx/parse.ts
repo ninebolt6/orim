@@ -1,5 +1,6 @@
 import { attr, elements, first } from "../common/xml";
-import { loadOpc, relatedPart, type OpcPackage, type PackageInput } from "../opc/package";
+import { loadOpc, relatedPart, type OpcPackage } from "../opc/package";
+import type { OfficeSource } from "../source";
 import type { Worksheet, XlsxWorkbook } from "./model";
 import { themeColors } from "./colors";
 import { parseStyles } from "./parse/styles";
@@ -77,6 +78,6 @@ export const parseXlsxOpc = async (pkg: OpcPackage): Promise<XlsxWorkbook> => {
   return { sheets, activeSheet, date1904 };
 };
 
-export const parseXlsx = async (input: PackageInput): Promise<XlsxWorkbook> => {
+export const parseXlsx = async (input: OfficeSource): Promise<XlsxWorkbook> => {
   return parseXlsxOpc(await loadOpc(input));
 };

@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { HTMLAttributes, JSX } from "react";
-import { renderDocument } from "@orim/core";
-import type { ChangesMode, DocxDocument } from "@orim/core";
+import { renderDocument } from "@orim/core/docx";
+import type { ChangesMode, DocxDocument } from "@orim/core/docx";
 
 export interface DocxViewerProps extends HTMLAttributes<HTMLDivElement> {
   document: DocxDocument | null | undefined;

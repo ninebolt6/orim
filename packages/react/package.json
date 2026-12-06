@@ -1,7 +1,7 @@
 {
   "name": "@orim/react",
   "version": "0.1.0",
-  "description": "React components for the orim DOCX and XLSX viewers",
+  "description": "React components for the orim Office viewers",
   "license": "MIT",
   "files": [
     "dist"
@@ -23,7 +23,7 @@
     }
   },
   "scripts": {
-    "build": "vp pack"
+    "build": "vp pack && node ../../scripts/check-react-bundle.mjs"
   },
   "dependencies": {
     "@orim/core": "workspace:^"

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { cleanup, render } from "@testing-library/react";
-import * as core from "@orim/core";
+import * as core from "@orim/core/pptx";
 import { PptxViewer } from "./PptxViewer";
-import type { PptxPresentation, RenderedPresentation } from "@orim/core";
+import type { PptxPresentation, RenderedPresentation } from "@orim/core/pptx";
 
 const presentation: PptxPresentation = {
   width: 400,

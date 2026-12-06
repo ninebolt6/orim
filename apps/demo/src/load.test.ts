@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { parseDocx, parsePptx, parseXlsx } from "@orim/core";
+import { parseDocx } from "@orim/core/docx";
+import { parsePptx } from "@orim/core/pptx";
+import { parseXlsx } from "@orim/core/xlsx";
 import { loadSample, parseFile } from "./load";
 
-vi.mock("@orim/core", () => ({ parseDocx: vi.fn(), parsePptx: vi.fn(), parseXlsx: vi.fn() }));
+vi.mock("@orim/core/docx", () => ({ parseDocx: vi.fn() }));
+vi.mock("@orim/core/pptx", () => ({ parsePptx: vi.fn() }));
+vi.mock("@orim/core/xlsx", () => ({ parseXlsx: vi.fn() }));
 
 describe("demo loaders", () => {
   afterEach(() => {

@@ -1,5 +1,6 @@
-import { parseDocx, parsePptx, parseXlsx } from "@orim/core";
-import type { DocxDocument, PptxPresentation, XlsxWorkbook } from "@orim/core";
+import { parseDocx, type DocxDocument } from "@orim/core/docx";
+import { parsePptx, type PptxPresentation } from "@orim/core/pptx";
+import { parseXlsx, type XlsxWorkbook } from "@orim/core/xlsx";
 import sampleDocxUrl from "../../../fixtures/sample.docx?url";
 import samplePptxUrl from "../../../fixtures/sample.pptx?url";
 import sampleXlsxUrl from "../../../fixtures/sample.xlsx?url";

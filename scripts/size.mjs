@@ -13,11 +13,11 @@ const assets = (directory) =>
 
 const gzip = (content) => gzipSync(content).byteLength;
 
-const measureConsumer = async (name, exports) => {
+const measureConsumer = async (name, entry, exports) => {
   const entryId = resolve(`virtual:orim-${name}`);
   const virtualEntryId = `\0${entryId}`;
-  const coreDist = resolve("packages/core/dist/index.js");
-  const source = `export { ${exports.join(", ")} } from ${JSON.stringify(coreDist)};`;
+  const coreEntry = resolve(entry);
+  const source = `export { ${exports.join(", ")} } from ${JSON.stringify(coreEntry)};`;
   const result = await build({
     configFile: false,
     logLevel: "silent",
@@ -72,9 +72,10 @@ const measure = async (allowMissing) => {
     );
   }
 
-  const addConsumer = async (name, exports) => {
+  const addConsumer = async (name, entry, exports) => {
+    if (allowMissing && !existsSync(resolve(entry))) return;
     try {
-      add(name, await measureConsumer(name, exports));
+      add(name, await measureConsumer(name, entry, exports));
     } catch (error) {
       const missingExports =
         Array.isArray(error?.errors) &&
@@ -83,9 +84,21 @@ const measure = async (allowMissing) => {
       if (!allowMissing || !missingExports) throw error;
     }
   };
-  await addConsumer("DOCX consumer bundle", ["parseDocx", "renderDocument", "renderDocx"]);
-  await addConsumer("XLSX consumer bundle", ["parseXlsx", "renderWorkbook", "renderXlsx"]);
-  await addConsumer("PPTX consumer bundle", ["parsePptx", "renderPresentation", "renderPptx"]);
+  await addConsumer("DOCX consumer bundle", "packages/core/dist/docx/index.js", [
+    "parseDocx",
+    "renderDocument",
+    "renderDocx",
+  ]);
+  await addConsumer("XLSX consumer bundle", "packages/core/dist/xlsx/index.js", [
+    "parseXlsx",
+    "renderWorkbook",
+    "renderXlsx",
+  ]);
+  await addConsumer("PPTX consumer bundle", "packages/core/dist/pptx/index.js", [
+    "parsePptx",
+    "renderPresentation",
+    "renderPptx",
+  ]);
 
   for (const [name, path] of [
     ["docx.css", "packages/core/dist/docx.css"],
