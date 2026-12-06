@@ -53,11 +53,7 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
 });
 
-const mergeHead = spawnSync("git", ["rev-parse", "--verify", "HEAD^2"], {
-  cwd: root,
-  stdio: "ignore",
-});
-const baseRef = positionals[0] ?? (mergeHead.status === 0 ? "HEAD^" : null);
+const baseRef = positionals[0];
 if (!baseRef)
   throw new Error(
     "Pass the base ref to compare against, for example: pnpm run size:diff origin/main",
@@ -66,6 +62,7 @@ const revision = execFileSync("git", ["rev-parse", "--verify", `${baseRef}^{comm
   cwd: root,
   encoding: "utf8",
 }).trim();
+const baseSuffix = /^[0-9a-f]{7,40}$/i.test(baseRef) ? "" : ` (${baseRef})`;
 
 const workspace = mkdtempSync(join(root, ".size-diff-"));
 try {
@@ -99,7 +96,7 @@ try {
   const report = [
     "## Bundle size report",
     "",
-    `Base: \`${revision.slice(0, 7)}\` (${baseRef})`,
+    `Base: \`${revision.slice(0, 7)}\`${baseSuffix}`,
     "",
     "| Measurement | Base | Current | Change |",
     "| --- | ---: | ---: | ---: |",

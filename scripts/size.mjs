@@ -76,12 +76,11 @@ const measure = async (allowMissing) => {
     try {
       add(name, await measureConsumer(name, exports));
     } catch (error) {
-      if (
-        !allowMissing ||
-        !(error instanceof Error) ||
-        !error.message.includes("is not exported by")
-      )
-        throw error;
+      const missingExports =
+        Array.isArray(error?.errors) &&
+        error.errors.length > 0 &&
+        error.errors.every((item) => item.code === "MISSING_EXPORT");
+      if (!allowMissing || !missingExports) throw error;
     }
   };
   await addConsumer("DOCX consumer bundle", ["parseDocx", "renderDocument", "renderDocx"]);
