@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import type { CellStyle, Worksheet, XlsxWorkbook } from "../model";
+import type { BorderLine, CellStyle, Worksheet, XlsxWorkbook } from "../model";
 import { MAX_COLUMNS, MAX_ROWS } from "../layout";
 import { renderWorksheet } from "./worksheet";
 
@@ -193,6 +193,31 @@ describe("XLSX worksheet rendering", () => {
     expect(cells[3]!.style.textAlign).toBe("right");
     expect(styled.classList.contains("orim-xlsx-gridline")).toBe(false);
     expect(cells[1]!.classList.contains("orim-xlsx-gridline")).toBe(true);
+    rendered.destroy();
+  });
+
+  it("falls back for out-of-contract border lines", () => {
+    const malformed: CellStyle = {
+      ...style,
+      border: {
+        bottom: { line: "mediumDashUnknown" as BorderLine, color: "#112233" },
+      },
+    };
+    const worksheet = makeSheet({
+      rows: [
+        {
+          index: 0,
+          hidden: false,
+          cells: [{ column: 0, value: { type: "empty" }, style: malformed }],
+        },
+      ],
+    });
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
+
+    const cell = container.querySelector<HTMLTableCellElement>("tbody td")!;
+    expect(cell.style.borderBottom).toContain("2px");
+    expect(cell.style.borderBottom).toContain("dashed");
     rendered.destroy();
   });
 

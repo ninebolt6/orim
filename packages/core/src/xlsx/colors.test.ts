@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import { xmlDocument } from "../../test/xml";
-import { indexedColors, parseColor, themeColors } from "./colors";
+import { defaultIndexedPalette, indexedColors, parseColor, themeColors } from "./colors";
 
 describe("XLSX colors", () => {
+  it("keeps the default indexed palette complete and immutable", () => {
+    expect(defaultIndexedPalette).toHaveLength(64);
+    expect(defaultIndexedPalette[0]).toBe("#000000");
+    expect(defaultIndexedPalette[63]).toBe("#333333");
+    expect(Object.isFrozen(defaultIndexedPalette)).toBe(true);
+  });
+
   it("reads theme, RGB, and indexed colors", () => {
     const theme = themeColors(
       xmlDocument(

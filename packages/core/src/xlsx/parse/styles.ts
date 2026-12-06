@@ -1,5 +1,5 @@
 import { attr, children, elements, first } from "../../common/xml";
-import type { BorderEdge, BorderLine, BorderSet, CellStyle, FontStyle } from "../model";
+import type { Alignment, BorderEdge, BorderLine, BorderSet, CellStyle, FontStyle } from "../model";
 import { indexedColors, parseColor } from "../colors";
 
 const builtInFormats: Readonly<Record<number, string>> = {
@@ -32,6 +32,33 @@ const builtInFormats: Readonly<Record<number, string>> = {
   48: "##0.0E+0",
   49: "@",
 };
+
+type HorizontalAlignment = NonNullable<Alignment["horizontal"]>;
+type VerticalAlignment = NonNullable<Alignment["vertical"]>;
+
+const horizontalAlignments: Readonly<Record<HorizontalAlignment, true>> = {
+  left: true,
+  center: true,
+  right: true,
+  fill: true,
+  justify: true,
+  centerContinuous: true,
+  distributed: true,
+};
+
+const verticalAlignments: Readonly<Record<VerticalAlignment, true>> = {
+  top: true,
+  center: true,
+  bottom: true,
+  justify: true,
+  distributed: true,
+};
+
+const isHorizontalAlignment = (value: string | undefined): value is HorizontalAlignment =>
+  value !== undefined && Object.hasOwn(horizontalAlignments, value);
+
+const isVerticalAlignment = (value: string | undefined): value is VerticalAlignment =>
+  value !== undefined && Object.hasOwn(verticalAlignments, value);
 
 const enabled = (element: Element | undefined): boolean => {
   const value = attr(element, "val");
@@ -84,21 +111,24 @@ const readFont = (
   };
 };
 
-const borderLines = new Set([
-  "thin",
-  "medium",
-  "thick",
-  "dashed",
-  "dotted",
-  "double",
-  "hair",
-  "mediumDashed",
-  "dashDot",
-  "mediumDashDot",
-  "dashDotDot",
-  "mediumDashDotDot",
-  "slantDashDot",
-]);
+const borderLines: Readonly<Record<BorderLine, true>> = {
+  thin: true,
+  medium: true,
+  thick: true,
+  dashed: true,
+  dotted: true,
+  double: true,
+  hair: true,
+  mediumDashed: true,
+  dashDot: true,
+  mediumDashDot: true,
+  dashDotDot: true,
+  mediumDashDotDot: true,
+  slantDashDot: true,
+};
+
+const isBorderLine = (value: string | undefined): value is BorderLine =>
+  value !== undefined && Object.hasOwn(borderLines, value);
 
 const readBorder = (
   element: Element | undefined,
@@ -107,10 +137,9 @@ const readBorder = (
 ): BorderEdge | undefined => {
   if (!element) return undefined;
   const style = attr(element, "style");
-  const line = style && borderLines.has(style) ? (style as BorderLine) : undefined;
-  if (!line) return undefined;
+  if (!isBorderLine(style)) return undefined;
   const color = parseColor(first(element, "color"), theme, palette);
-  return color ? { line, color } : { line };
+  return color ? { line: style, color } : { line: style };
 };
 
 const readBorders = (
@@ -178,18 +207,6 @@ export const parseStyles = (document?: Document, theme: readonly string[] = []):
     const alignment = first(xf, "alignment");
     const horizontal = attr(alignment, "horizontal");
     const vertical = attr(alignment, "vertical");
-    const validHorizontal = [
-      "left",
-      "center",
-      "right",
-      "fill",
-      "justify",
-      "centerContinuous",
-      "distributed",
-    ].includes(horizontal ?? "");
-    const validVertical = ["top", "center", "bottom", "justify", "distributed"].includes(
-      vertical ?? "",
-    );
     const wrap = attr(alignment, "wrapText");
     const indent = numberAttribute(alignment, "indent");
     return {
@@ -198,10 +215,8 @@ export const parseStyles = (document?: Document, theme: readonly string[] = []):
       ...(fill ? { fill } : {}),
       border,
       alignment: {
-        ...(validHorizontal
-          ? { horizontal: horizontal as CellStyle["alignment"]["horizontal"] }
-          : {}),
-        ...(validVertical ? { vertical: vertical as CellStyle["alignment"]["vertical"] } : {}),
+        ...(isHorizontalAlignment(horizontal) ? { horizontal } : {}),
+        ...(isVerticalAlignment(vertical) ? { vertical } : {}),
         wrap: wrap === "1" || wrap === "true",
         indent: indent !== undefined && indent >= 0 ? indent : 0,
       },
