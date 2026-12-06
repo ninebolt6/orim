@@ -28,6 +28,7 @@ jobs:
       - run: pnpm exec playwright install --with-deps chromium
       - run: pnpm exec vp check
       - run: pnpm run typecheck
+      - run: pnpm run dead-code
       - run: pnpm exec vp test
       - run: pnpm run build
       - run: pnpm run size:diff ${{ github.event.pull_request.base.sha || github.event.before }} --report bundle-size-report.md
