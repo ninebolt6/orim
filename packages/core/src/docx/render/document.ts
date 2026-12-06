@@ -82,7 +82,6 @@ export const renderDocument = (
   const objectUrls = createObjectUrls();
   const fields: RenderContext["fields"] = [];
   const commentAnchors: RenderContext["commentAnchors"] = new Map();
-  const commentBalloons: RenderContext["commentBalloons"] = new Map();
   const commentReferences: RenderContext["commentReferences"] = new Map();
   let cancelled = false;
   let root: HTMLDivElement | undefined;
@@ -101,7 +100,6 @@ export const renderDocument = (
     colors: new Map(),
     fields,
     commentAnchors,
-    commentBalloons,
     commentReferences,
   };
   let renderedPages: Page[] = [];
@@ -173,13 +171,12 @@ export const renderDocument = (
       root.style.setProperty("--orim-tab-size", `${doc.defaultTabStop}pt`);
     fields.length = 0;
     commentAnchors.clear();
-    commentBalloons.clear();
     commentReferences.clear();
     const draw = () => {
       removeCommentListeners();
+      removeCommentListeners = () => {};
       fields.length = 0;
       commentAnchors.clear();
-      commentBalloons.clear();
       commentReferences.clear();
       root!.className = `orim-root orim-${context.changes}`;
       const resolvedDoc = resolveDocumentParagraphMarks(doc, context.changes);
@@ -192,13 +189,7 @@ export const renderDocument = (
         fields,
       );
       if (context.comments)
-        removeCommentListeners = addComments(
-          pages,
-          doc.comments,
-          commentAnchors,
-          commentBalloons,
-          root!,
-        );
+        removeCommentListeners = addComments(pages, doc.comments, commentAnchors, root!);
       renderedPages = pages;
       updateScale();
     };

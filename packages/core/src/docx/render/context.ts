@@ -16,7 +16,6 @@ export interface RenderContext {
   readonly colors: Map<string, string>;
   readonly fields: PendingField[];
   readonly commentAnchors: Map<string, HTMLElement[]>;
-  readonly commentBalloons: Map<string, HTMLElement>;
   readonly commentReferences: Map<string, number>;
   readonly decorationPageNumber?: number;
 }
