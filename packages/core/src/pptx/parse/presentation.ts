@@ -93,8 +93,7 @@ const mediaParts = (elements: readonly SlideElement[]): string[] =>
     }
   });
 
-export const parsePptxModel = async (input: PackageInput): Promise<PptxPresentation> => {
-  const opc = await loadOpc(input);
+export const parsePptxOpc = async (opc: OpcPackage): Promise<PptxPresentation> => {
   const presentationPath = await relatedPart(opc, "", "officeDocument");
   if (!presentationPath) throw new Error("Not a PPTX package: presentation part not found.");
   const presentation = (await opc.xml(presentationPath)).documentElement;
@@ -221,6 +220,10 @@ export const parsePptxModel = async (input: PackageInput): Promise<PptxPresentat
     slides,
     media,
   };
+};
+
+export const parsePptxModel = async (input: PackageInput): Promise<PptxPresentation> => {
+  return parsePptxOpc(await loadOpc(input));
 };
 
 const readPart = async (opc: OpcPackage, path: string): Promise<Part> => {

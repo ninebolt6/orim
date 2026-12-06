@@ -1,5 +1,5 @@
 import { attr, elements, first } from "../common/xml";
-import { loadOpc, relatedPart, type PackageInput } from "../opc/package";
+import { loadOpc, relatedPart, type OpcPackage, type PackageInput } from "../opc/package";
 import type { Worksheet, XlsxWorkbook } from "./model";
 import { themeColors } from "./colors";
 import { parseStyles } from "./parse/styles";
@@ -25,8 +25,7 @@ export const activeSheetIndex = (
       : 0;
 };
 
-export const parseXlsx = async (input: PackageInput): Promise<XlsxWorkbook> => {
-  const pkg = await loadOpc(input);
+export const parseXlsxOpc = async (pkg: OpcPackage): Promise<XlsxWorkbook> => {
   const workbookPath = await relatedPart(pkg, "", "officeDocument");
   if (!workbookPath) throw new Error("Not an XLSX package: workbook part not found.");
   const workbookDocument = await pkg.xml(workbookPath);
@@ -76,4 +75,8 @@ export const parseXlsx = async (input: PackageInput): Promise<XlsxWorkbook> => {
   const activeTab = integerAttribute(workbookView, "activeTab");
   const activeSheet = activeSheetIndex(sheets, activeTab, sheetIndexes);
   return { sheets, activeSheet, date1904 };
+};
+
+export const parseXlsx = async (input: PackageInput): Promise<XlsxWorkbook> => {
+  return parseXlsxOpc(await loadOpc(input));
 };

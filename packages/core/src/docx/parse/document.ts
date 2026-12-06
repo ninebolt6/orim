@@ -123,8 +123,7 @@ const sectionDecorations = async (
   };
 };
 
-export const parseDocxModel = async (input: PackageInput): Promise<DocxDocument> => {
-  const opc = await loadOpc(input);
+export const parseDocxOpc = async (opc: OpcPackage): Promise<DocxDocument> => {
   const documentPath = (await relatedPart(opc, "", "officeDocument")) ?? "word/document.xml";
   const doc = await opc.xml(documentPath);
   if (doc.documentElement.localName !== "document")
@@ -210,6 +209,10 @@ export const parseDocxModel = async (input: PackageInput): Promise<DocxDocument>
     defaultTabStop,
     imageParts,
   };
+};
+
+export const parseDocxModel = async (input: PackageInput): Promise<DocxDocument> => {
+  return parseDocxOpc(await loadOpc(input));
 };
 
 const collectImagePaths = (

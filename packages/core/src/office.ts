@@ -1,0 +1,56 @@
+import { findRelationship, loadOpc, type OpcPackage, type PackageInput } from "./opc/package";
+import { parseDocxOpc } from "./docx/parse/document";
+import { parsePptxOpc } from "./pptx/parse/presentation";
+import { parseXlsxOpc } from "./xlsx/parse";
+import type { DocxDocument } from "./docx/model";
+import type { PptxPresentation } from "./pptx/model";
+import type { XlsxWorkbook } from "./xlsx/model";
+
+export type ParsedOffice =
+  | { readonly type: "docx"; readonly model: DocxDocument }
+  | { readonly type: "xlsx"; readonly model: XlsxWorkbook }
+  | { readonly type: "pptx"; readonly model: PptxPresentation };
+
+type OfficeType = ParsedOffice["type"];
+
+const mainPartTypes = new Map<string, OfficeType>([
+  ["application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml", "docx"],
+  ["application/vnd.ms-word.document.macroEnabled.main+xml", "docx"],
+  ["application/vnd.openxmlformats-officedocument.wordprocessingml.template.main+xml", "docx"],
+  ["application/vnd.ms-word.template.macroEnabledTemplate.main+xml", "docx"],
+  ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml", "xlsx"],
+  ["application/vnd.ms-excel.sheet.macroEnabled.main+xml", "xlsx"],
+  ["application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml", "xlsx"],
+  ["application/vnd.ms-excel.template.macroEnabled.main+xml", "xlsx"],
+  ["application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml", "pptx"],
+  ["application/vnd.ms-powerpoint.presentation.macroEnabled.main+xml", "pptx"],
+  ["application/vnd.openxmlformats-officedocument.presentationml.template.main+xml", "pptx"],
+  ["application/vnd.ms-powerpoint.template.macroEnabled.main+xml", "pptx"],
+  ["application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml", "pptx"],
+  ["application/vnd.ms-powerpoint.slideshow.macroEnabled.main+xml", "pptx"],
+]);
+
+const strictRelationships = "http://purl.oclc.org/ooxml/officeDocument/relationships/";
+
+const detectOfficeType = async (opc: OpcPackage): Promise<OfficeType> => {
+  const officeDocument = findRelationship(await opc.relationships(""), "officeDocument");
+  if (!officeDocument)
+    throw new Error("Not an Office Open XML package: office document relationship not found.");
+  const mainPart = opc.resolve("", officeDocument.target);
+  const mime = await opc.mime(mainPart);
+  const type = mainPartTypes.get(mime);
+  if (!type) throw new Error(`Unsupported Office document content type: ${mime}.`);
+  if (type !== "xlsx" && officeDocument.type.startsWith(strictRelationships))
+    throw new Error(
+      "Strict OOXML is supported only for spreadsheets; convert this Word or PowerPoint file to transitional OOXML.",
+    );
+  return type;
+};
+
+export const parseOffice = async (input: PackageInput): Promise<ParsedOffice> => {
+  const opc = await loadOpc(input);
+  const type = await detectOfficeType(opc);
+  if (type === "docx") return { type, model: await parseDocxOpc(opc) };
+  if (type === "xlsx") return { type, model: await parseXlsxOpc(opc) };
+  return { type, model: await parsePptxOpc(opc) };
+};
