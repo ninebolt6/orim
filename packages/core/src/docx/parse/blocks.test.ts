@@ -48,4 +48,13 @@ describe("block sequence helpers", () => {
 
     expect(blockNodes(children(body)).map((node) => node.localName)).toEqual(["p"]);
   });
+
+  it("unwraps deeply nested block containers without recursion", () => {
+    const depth = 20000;
+    const open = "<w:smartTag>".repeat(depth);
+    const close = "</w:smartTag>".repeat(depth);
+    const body = wordElement(`<w:body>${open}<w:p/>${close}</w:body>`);
+
+    expect(blockNodes(children(body)).map((node) => node.localName)).toEqual(["p"]);
+  });
 });

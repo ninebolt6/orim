@@ -1,6 +1,6 @@
 import { alphabetic, roman } from "../common/numbering";
 import { attr, descendants, elements, first } from "./xml";
-import type { Block } from "./model";
+import type { Block, Table, TableCell, TableRow } from "./model";
 
 interface NumberLevel {
   readonly format: string;
@@ -172,29 +172,80 @@ export const parseNumbering = (doc: Document | undefined): Numbering => {
   };
 };
 
+type MarkerWork =
+  | { readonly type: "block"; readonly block: Block; readonly target: Block[] }
+  | {
+      readonly type: "assembleTable";
+      readonly source: Table;
+      readonly rows: TableRow[];
+      readonly target: Block[];
+    }
+  | {
+      readonly type: "assembleRow";
+      readonly source: TableRow;
+      readonly cells: TableCell[];
+      readonly target: TableRow[];
+    }
+  | {
+      readonly type: "assembleCell";
+      readonly source: TableCell;
+      readonly blocks: Block[];
+      readonly target: TableCell[];
+    };
+
 export const assignListMarkers = (blocks: readonly Block[], numbering: Numbering): Block[] => {
   const counters = new Map<string, readonly number[]>();
-  const assign = (block: Block): Block => {
-    if (block.type === "paragraph") {
-      if (!block.list) return block;
-      const marker = numbering.marker(
-        block.list.numId,
-        block.list.level,
-        counters.get(block.list.numId),
-      );
-      counters.set(block.list.numId, marker.counters);
-      return { ...block, list: { ...block.list, marker: marker.text } };
-    }
-    return {
-      ...block,
-      rows: block.rows.map((row) => ({
-        ...row,
-        cells: row.cells.map((cell) => ({
-          ...cell,
-          blocks: cell.blocks.map(assign),
-        })),
-      })),
-    };
+  const out: Block[] = [];
+  const work: MarkerWork[] = [];
+  const pushBlocks = (input: readonly Block[], target: Block[]): void => {
+    for (let index = input.length - 1; index >= 0; index--)
+      work.push({ type: "block", block: input[index]!, target });
   };
-  return blocks.map(assign);
+  pushBlocks(blocks, out);
+  while (work.length) {
+    const item = work.pop()!;
+    switch (item.type) {
+      case "block": {
+        const block = item.block;
+        if (block.type === "paragraph") {
+          if (!block.list) {
+            item.target.push(block);
+            break;
+          }
+          const marker = numbering.marker(
+            block.list.numId,
+            block.list.level,
+            counters.get(block.list.numId),
+          );
+          counters.set(block.list.numId, marker.counters);
+          item.target.push({ ...block, list: { ...block.list, marker: marker.text } });
+          break;
+        }
+        const rows: TableRow[] = [];
+        work.push({ type: "assembleTable", source: block, rows, target: item.target });
+        for (let rowIndex = block.rows.length - 1; rowIndex >= 0; rowIndex--) {
+          const row = block.rows[rowIndex]!;
+          const cells: TableCell[] = [];
+          work.push({ type: "assembleRow", source: row, cells, target: rows });
+          for (let cellIndex = row.cells.length - 1; cellIndex >= 0; cellIndex--) {
+            const cell = row.cells[cellIndex]!;
+            const cellBlocks: Block[] = [];
+            work.push({ type: "assembleCell", source: cell, blocks: cellBlocks, target: cells });
+            pushBlocks(cell.blocks, cellBlocks);
+          }
+        }
+        break;
+      }
+      case "assembleTable":
+        item.target.push({ ...item.source, rows: item.rows });
+        break;
+      case "assembleRow":
+        item.target.push({ ...item.source, cells: item.cells });
+        break;
+      case "assembleCell":
+        item.target.push({ ...item.source, blocks: item.blocks });
+        break;
+    }
+  }
+  return out;
 };

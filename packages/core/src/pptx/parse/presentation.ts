@@ -77,21 +77,30 @@ const background = (parts: readonly Part[], context: SlideContext): Fill | undef
       : referenceFill(first(bg, "bgRef"), context);
   }, undefined);
 
-const mediaParts = (elements: readonly SlideElement[]): string[] =>
-  elements.flatMap((element): string[] => {
+const mediaParts = (elements: readonly SlideElement[]): string[] => {
+  const out: string[] = [];
+  const stack = [...elements].reverse();
+  while (stack.length) {
+    const element = stack.pop()!;
     switch (element.kind) {
       case "picture":
-        return [element.part];
+        out.push(element.part);
+        break;
       case "group":
-        return mediaParts(element.children);
+        for (let index = element.children.length - 1; index >= 0; index--)
+          stack.push(element.children[index]!);
+        break;
       case "shape":
-        return element.fill?.type === "image" ? [element.fill.part] : [];
+        if (element.fill?.type === "image") out.push(element.fill.part);
+        break;
       case "table":
-        return element.rows.flatMap((row) =>
-          row.cells.flatMap((cell) => (cell.fill?.type === "image" ? [cell.fill.part] : [])),
-        );
+        for (const row of element.rows)
+          for (const cell of row.cells) if (cell.fill?.type === "image") out.push(cell.fill.part);
+        break;
     }
-  });
+  }
+  return out;
+};
 
 export const parsePptxOpc = async (opc: OpcPackage): Promise<PptxPresentation> => {
   const presentationPath = await relatedPart(opc, "", "officeDocument");

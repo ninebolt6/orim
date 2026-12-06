@@ -63,16 +63,23 @@ export const applyContextualSpacing = (blocks: readonly Block[]): Block[] => {
 
 export const blockNodes = (nodes: Element[]): Element[] => {
   const out: Element[] = [];
-  for (const node of nodes) {
+  const stack = [...nodes].reverse();
+  const pushChildren = (node: ParentNode): void => {
+    const childElements = children(node);
+    for (let index = childElements.length - 1; index >= 0; index--)
+      stack.push(childElements[index]!);
+  };
+  while (stack.length) {
+    const node = stack.pop()!;
     if (["p", "tbl", "sectPr"].includes(node.localName)) out.push(node);
     else if (node.localName === "AlternateContent") {
       const fallback = elements(node, "Fallback")[0];
-      if (fallback) out.push(...blockNodes(children(fallback)));
+      if (fallback) pushChildren(fallback);
     } else if (node.localName === "sdt") {
       const content = first(node, "sdtContent");
-      if (content) out.push(...blockNodes(children(content)));
+      if (content) pushChildren(content);
     } else if (["sdtContent", "customXml", "smartTag", "Fallback"].includes(node.localName)) {
-      out.push(...blockNodes(children(node)));
+      pushChildren(node);
     }
   }
   return out;
