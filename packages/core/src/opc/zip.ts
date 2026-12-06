@@ -1,5 +1,11 @@
 const decoder = new TextDecoder();
 const MAX_ENTRY_SIZE = 64 * 1024 * 1024;
+const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
+const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50;
+const LOCAL_FILE_SIGNATURE = 0x04034b50;
+const END_OF_CENTRAL_DIRECTORY_LENGTH = 22;
+const CENTRAL_DIRECTORY_HEADER_LENGTH = 46;
+const LOCAL_FILE_HEADER_LENGTH = 30;
 
 const bomEncoding = (bytes: Uint8Array): string | undefined => {
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return "utf-16le";
@@ -98,10 +104,12 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
       "Unsupported file: this is a legacy binary Office file (.doc/.xls/.ppt) or a password-protected document. Save it as .docx/.xlsx/.pptx without a password.",
     );
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const minOffset = Math.max(0, bytes.byteLength - 22 - 0xffff);
+  const withinArchive = (offset: number, length: number): boolean =>
+    offset >= 0 && length >= 0 && offset <= bytes.byteLength - length;
+  const minOffset = Math.max(0, bytes.byteLength - END_OF_CENTRAL_DIRECTORY_LENGTH - 0xffff);
   let end = -1;
-  for (let i = bytes.byteLength - 22; i >= minOffset; i--) {
-    if (u32(view, i) === 0x06054b50) {
+  for (let i = bytes.byteLength - END_OF_CENTRAL_DIRECTORY_LENGTH; i >= minOffset; i--) {
+    if (u32(view, i) === END_OF_CENTRAL_DIRECTORY_SIGNATURE) {
       end = i;
       break;
     }
@@ -115,9 +123,10 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
   if (disk || directoryDisk || count === 0xffff || directoryOffset === 0xffffffff) {
     throw new Error("ZIP64 and multi-disk archives are not supported.");
   }
-  if (directoryOffset + directorySize > bytes.byteLength) {
+  if (!withinArchive(directoryOffset, directorySize)) {
     throw new Error("Invalid ZIP: central directory is outside the archive.");
   }
+  const directoryEnd = directoryOffset + directorySize;
 
   const entries = new Map<
     string,
@@ -125,7 +134,11 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
   >();
   let cursor = directoryOffset;
   for (let i = 0; i < count; i++) {
-    if (u32(view, cursor) !== 0x02014b50) throw new Error("Invalid ZIP central directory.");
+    if (
+      cursor > directoryEnd - CENTRAL_DIRECTORY_HEADER_LENGTH ||
+      u32(view, cursor) !== CENTRAL_DIRECTORY_SIGNATURE
+    )
+      throw new Error("Invalid ZIP central directory.");
     const flags = u16(view, cursor + 8);
     if (flags & 1) throw new Error("Encrypted ZIP entries are not supported.");
     const method = u16(view, cursor + 10);
@@ -138,9 +151,16 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     if (size === 0xffffffff || compressedSize === 0xffffffff || localOffset === 0xffffffff) {
       throw new Error("ZIP64 archives are not supported.");
     }
-    const name = decoder.decode(bytes.subarray(cursor + 46, cursor + 46 + nameLength));
+    const entryLength = CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength + extraLength + commentLength;
+    if (cursor + entryLength > directoryEnd) throw new Error("Invalid ZIP central directory.");
+    const name = decoder.decode(
+      bytes.subarray(
+        cursor + CENTRAL_DIRECTORY_HEADER_LENGTH,
+        cursor + CENTRAL_DIRECTORY_HEADER_LENGTH + nameLength,
+      ),
+    );
     entries.set(name, { method, size, compressedSize, offset: localOffset });
-    cursor += 46 + nameLength + extraLength + commentLength;
+    cursor += entryLength;
   }
 
   let remaining = Math.max(256 * 1024 * 1024, bytes.byteLength * 8);
@@ -154,10 +174,19 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
         throw new Error(`ZIP entry exceeds the decompressed size limit: ${path}`);
       remaining -= entry.size;
       const local = entry.offset;
-      if (u32(view, local) !== 0x04034b50) throw new Error(`Invalid ZIP local header: ${path}`);
+      if (
+        !withinArchive(local, LOCAL_FILE_HEADER_LENGTH) ||
+        u32(view, local) !== LOCAL_FILE_SIGNATURE
+      )
+        throw new Error(`Invalid ZIP local header: ${path}`);
       const nameLength = u16(view, local + 26);
       const extraLength = u16(view, local + 28);
-      const start = local + 30 + nameLength + extraLength;
+      const dataOffset = local + LOCAL_FILE_HEADER_LENGTH;
+      if (nameLength + extraLength > bytes.byteLength - dataOffset)
+        throw new Error(`Invalid ZIP local header: ${path}`);
+      const start = dataOffset + nameLength + extraLength;
+      if (entry.compressedSize > bytes.byteLength - start)
+        throw new Error(`Invalid ZIP entry data: ${path}`);
       const compressed = bytes.subarray(start, start + entry.compressedSize);
       let content: Uint8Array;
       if (entry.method === 0) content = compressed.slice();

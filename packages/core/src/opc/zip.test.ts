@@ -117,6 +117,43 @@ describe("ZIP reader", () => {
     expect(() => openZip(bytes)).toThrow("Encrypted ZIP entries are not supported.");
   });
 
+  it("rejects central directory entries outside the declared directory", () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const central = findSignature(bytes, 0x02014b50);
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint16(
+      central + 30,
+      0xffff,
+      true,
+    );
+    expect(() => openZip(bytes)).toThrow("Invalid ZIP central directory.");
+  });
+
+  it("rejects local headers outside the archive", async () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const central = findSignature(bytes, 0x02014b50);
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(
+      central + 42,
+      bytes.byteLength,
+      true,
+    );
+    await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP local header: file.txt",
+    );
+  });
+
+  it("rejects entry data outside the archive", async () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const central = findSignature(bytes, 0x02014b50);
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint32(
+      central + 20,
+      bytes.byteLength,
+      true,
+    );
+    await expect(openZip(bytes).read("file.txt")).rejects.toThrow(
+      "Invalid ZIP entry data: file.txt",
+    );
+  });
+
   it("rejects ZIP64 archives explicitly", () => {
     const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
     const eocd = findSignature(bytes, 0x06054b50);
