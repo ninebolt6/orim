@@ -1,18 +1,18 @@
 import { strToU8, zipSync } from "fflate";
 
-export interface XlsxPart {
+interface XlsxPart {
   readonly path?: string;
   readonly xml: string;
 }
 
-export interface XlsxRelationship {
+interface XlsxRelationship {
   readonly id: string;
   readonly type: string;
   readonly target: string;
   readonly external?: boolean;
 }
 
-export interface XlsxSheet {
+interface XlsxSheet {
   readonly name: string;
   readonly xml: string;
   readonly path?: string;

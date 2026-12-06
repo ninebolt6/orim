@@ -62,7 +62,7 @@ export const integerAttribute = (
 };
 
 const decodeXstring = (value: string): string => {
-  return value.replace(/_x([0-9a-f]{4})_/gi, (escape, digits: string) => {
+  return value.replace(/_x([0-9a-f]{4})_/gi, (_escape, digits: string) => {
     return String.fromCharCode(Number.parseInt(digits, 16));
   });
 };

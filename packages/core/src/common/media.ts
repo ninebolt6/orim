@@ -1,4 +1,4 @@
-export interface ReadonlyBytes {
+interface ReadonlyBytes {
   readonly length: number;
   readonly [index: number]: number;
   slice(start?: number, end?: number): Uint8Array;

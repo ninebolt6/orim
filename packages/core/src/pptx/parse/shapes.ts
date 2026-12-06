@@ -34,7 +34,7 @@ export interface InheritedShape {
   readonly part: PartContext;
 }
 
-export interface Inheritance {
+interface Inheritance {
   /** Inherited placeholders ordered from master to layout. */
   readonly sources: readonly InheritedShape[];
   readonly textStyle?: ListStyle;

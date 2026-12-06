@@ -2,7 +2,7 @@ import { alphabetic, roman } from "../common/numbering";
 import { attr, descendants, elements, first } from "./xml";
 import type { Block } from "./model";
 
-export interface NumberLevel {
+interface NumberLevel {
   readonly format: string;
   readonly text: string;
   readonly start: number;
@@ -12,7 +12,7 @@ export interface NumberLevel {
   readonly suffix?: "tab" | "space" | "nothing";
 }
 
-export interface NumberMarker {
+interface NumberMarker {
   readonly text: string;
   readonly left?: number;
   readonly hanging?: number;

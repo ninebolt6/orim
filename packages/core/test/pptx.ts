@@ -1,12 +1,12 @@
 import { strToU8, zipSync } from "fflate";
 
-export const PML = "http://schemas.openxmlformats.org/presentationml/2006/main";
-export const DML = "http://schemas.openxmlformats.org/drawingml/2006/main";
-export const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+const PML = "http://schemas.openxmlformats.org/presentationml/2006/main";
+const DML = "http://schemas.openxmlformats.org/drawingml/2006/main";
+const REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 const RELS = "http://schemas.openxmlformats.org/package/2006/relationships";
 const namespaces = `xmlns:p="${PML}" xmlns:a="${DML}" xmlns:r="${REL}"`;
 
-export interface PptxRelationship {
+interface PptxRelationship {
   readonly id: string;
   /** Relationship type suffix (e.g. `image`) or a full type URI. */
   readonly type: string;
@@ -14,7 +14,7 @@ export interface PptxRelationship {
   readonly external?: boolean;
 }
 
-export interface PptxSlidePart {
+interface PptxSlidePart {
   /** Children of `p:spTree`. */
   readonly shapes?: string;
   /** Extra attributes on the root element (e.g. `show="0"`). */

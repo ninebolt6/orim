@@ -78,7 +78,7 @@ export interface ParagraphProperties {
   readonly formattingChange?: RevisionInfo;
 }
 
-export interface ListProperties {
+interface ListProperties {
   readonly numId: string;
   readonly level: number;
   readonly marker?: string;
@@ -165,8 +165,7 @@ export interface DocxSection {
   readonly blocks: readonly Block[];
 }
 
-export type { ReadonlyBytes } from "../common/media";
-export type ImagePart = MediaPart;
+type ImagePart = MediaPart;
 
 export interface DocxDocument {
   readonly sections: readonly DocxSection[];

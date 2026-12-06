@@ -7,20 +7,20 @@ export const MAX_CELLS = 20_000;
 export const HEADER_HEIGHT = 24;
 export const HEADER_WIDTH = 48;
 
-export interface LayoutRow {
+interface LayoutRow {
   readonly index: number;
   readonly height: number;
   readonly stickyTop?: number;
 }
 
-export interface LayoutColumn {
+interface LayoutColumn {
   readonly index: number;
   readonly width: number;
   readonly style?: CellStyle;
   readonly stickyLeft?: number;
 }
 
-export interface LayoutMerge {
+interface LayoutMerge {
   readonly range: CellRange;
   readonly anchorRow: number;
   readonly anchorColumn: number;
