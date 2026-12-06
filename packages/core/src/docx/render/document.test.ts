@@ -66,6 +66,18 @@ describe("DOCX renderer", () => {
     rendered.destroy();
   });
 
+  it("rejects invalid fixed zoom values", () => {
+    const container = document.createElement("div");
+    for (const zoom of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => renderDocument(model("zoom"), container, { zoom })).toThrow(
+        'zoom must be a positive finite number or "fit-width"',
+      );
+    }
+    expect(() => renderDocument(model("zoom"), container, { zoom: "auto" as never })).toThrow(
+      'zoom must be a positive finite number or "fit-width"',
+    );
+  });
+
   it("destroys a synchronous render idempotently", () => {
     const container = document.createElement("div");
     const rendered = renderDocument(model("destroy"), container);

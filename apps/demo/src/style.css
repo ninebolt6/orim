@@ -102,6 +102,20 @@ body {
   box-shadow: 0 1px 3px #0002;
   font-weight: 600;
 }
+.zoom-select {
+  position: fixed;
+  right: 18px;
+  bottom: 18px;
+  z-index: 6;
+  border: 1px solid #d8dbe2;
+  border-radius: 7px;
+  background: #fff;
+  box-shadow: 0 2px 8px #0002;
+  color: #535965;
+  padding: 7px 8px;
+  font: inherit;
+  font-size: 12px;
+}
 .comment-toggle {
   display: flex;
   align-items: center;

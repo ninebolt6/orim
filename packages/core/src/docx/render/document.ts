@@ -4,7 +4,7 @@ import { addComments } from "./comments";
 import { renderParagraph } from "./paragraph";
 import { renderTable } from "./table";
 import { parseDocx } from "../parse";
-import { paginate } from "./paginate";
+import { COMMENT_LANE_WIDTH_PT, paginate, type Page } from "./paginate";
 import { resolveDocumentParagraphMarks } from "./revisions";
 import { acquireContainerLease } from "../../common/lease";
 import { createObjectUrls } from "../../common/media";
@@ -13,15 +13,15 @@ import type { PackageInput } from "../../opc/package";
 
 export type ChangesMode = "markup" | "final" | "original";
 
-export interface RenderOptions {
-  changes?: ChangesMode;
-  comments?: boolean;
-  signal?: AbortSignal;
-}
-
 export interface RenderDocumentOptions {
   changes?: ChangesMode;
   comments?: boolean;
+  /** Page zoom: `"fit-width"` scales wide pages down to the container; a number is a fixed scale. Render-time only. */
+  zoom?: number | "fit-width";
+}
+
+export interface RenderOptions extends RenderDocumentOptions {
+  signal?: AbortSignal;
 }
 
 export interface RenderedDocument {
@@ -29,6 +29,30 @@ export interface RenderedDocument {
   update(options: { changes?: ChangesMode; comments?: boolean }): void;
   destroy(): void;
 }
+
+const PT_TO_PX = 96 / 72;
+
+const naturalPageWidth = (page: Page, includeComments: boolean): number =>
+  (page.properties.width + (includeComments ? COMMENT_LANE_WIDTH_PT : 0)) * PT_TO_PX;
+
+// Width can depend on a vertical scrollbar while the scaled height controls whether
+// that scrollbar exists. Test wider measurements synchronously and keep the narrower
+// width when expansion immediately brings the scrollbar back; the probe is reverted
+// in the same task, before anything can paint or oscillate.
+
+const isVerticalScrollOverflow = (overflowY: string): boolean =>
+  overflowY === "auto" || overflowY === "scroll" || overflowY === "overlay";
+
+const verticalScrollerFor = (element: HTMLElement): HTMLElement | undefined => {
+  for (
+    let current: HTMLElement | null = element;
+    current && current !== document.body && current !== document.documentElement;
+    current = current.parentElement
+  ) {
+    if (isVerticalScrollOverflow(getComputedStyle(current).overflowY)) return current;
+  }
+  return undefined;
+};
 
 const renderBlock = (
   block: Block,
@@ -56,6 +80,12 @@ export const renderDocument = (
   let cancelled = false;
   let root: HTMLDivElement | undefined;
   let removeCommentListeners = () => {};
+  const zoom = options.zoom ?? "fit-width";
+  const validZoom =
+    zoom === "fit-width" || (typeof zoom === "number" && Number.isFinite(zoom) && zoom > 0);
+  if (!validZoom) throw new Error('zoom must be a positive finite number or "fit-width"');
+  const fitToWidth = zoom === "fit-width";
+  const fixedScale = typeof zoom === "number" ? zoom : 1;
   let context: RenderContext = {
     doc,
     comments: options.comments !== false,
@@ -67,8 +97,64 @@ export const renderDocument = (
     commentBalloons,
     commentReferences,
   };
+  let renderedPages: Page[] = [];
+  let scaleWidth: number | undefined;
+  let scaleUpdateFrame: number | undefined;
+  const updateScale = (): void => {
+    if (!root || !renderedPages.length) return;
+    const pagesRoot = root.querySelector<HTMLElement>(".orim-pages");
+    if (!pagesRoot) return;
+    const style = getComputedStyle(pagesRoot);
+    const measureAvailable = (): number =>
+      pagesRoot.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const applyScale = (): void => {
+      if (fitToWidth && scaleWidth === undefined) return;
+      for (const page of renderedPages) {
+        const naturalWidth = naturalPageWidth(page, context.comments);
+        const width = scaleWidth;
+        const scale = fitToWidth
+          ? width !== undefined && width > 0 && naturalWidth > width
+            ? width / naturalWidth
+            : 1
+          : fixedScale;
+        page.wrapper.style.setProperty("--orim-fit-scale", `${scale}`);
+      }
+    };
+    if (!fitToWidth) {
+      applyScale();
+      return;
+    }
+    const available = measureAvailable();
+    if (scaleWidth === undefined || available < scaleWidth - 0.5) {
+      scaleWidth = available;
+    } else if (available > scaleWidth + 0.5) {
+      scaleWidth = available;
+      applyScale();
+      const probedAvailable = measureAvailable();
+      if (probedAvailable < available - 0.5) scaleWidth = probedAvailable;
+    }
+    applyScale();
+  };
+  const scheduleScaleUpdate = (): void => {
+    if (!fitToWidth || scaleUpdateFrame !== undefined) return;
+    scaleUpdateFrame = requestAnimationFrame(() => {
+      scaleUpdateFrame = undefined;
+      updateScale();
+    });
+  };
+  const verticalScroller = fitToWidth ? verticalScrollerFor(container) : undefined;
+  const resizeObserver =
+    fitToWidth && typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => scheduleScaleUpdate())
+      : undefined;
+  resizeObserver?.observe(container);
+  if (verticalScroller && verticalScroller !== container) resizeObserver?.observe(verticalScroller);
+  if (fitToWidth) window.addEventListener("resize", scheduleScaleUpdate);
   const lease = acquireContainerLease(container, () => {
     cancelled = true;
+    resizeObserver?.disconnect();
+    if (scaleUpdateFrame !== undefined) cancelAnimationFrame(scaleUpdateFrame);
+    if (fitToWidth) window.removeEventListener("resize", scheduleScaleUpdate);
     removeCommentListeners();
     if (root?.parentElement === container) container.replaceChildren();
     objectUrls.revoke();
@@ -106,8 +192,11 @@ export const renderDocument = (
           commentBalloons,
           root!,
         );
+      renderedPages = pages;
+      updateScale();
     };
     container.replaceChildren(root);
+    resizeObserver?.observe(root);
     draw();
     return {
       document: doc,
@@ -139,6 +228,10 @@ export const renderDocx = async (
     container,
     options.signal,
     (doc) =>
-      renderDocument(doc, container, { changes: options.changes, comments: options.comments }),
+      renderDocument(doc, container, {
+        changes: options.changes,
+        comments: options.comments,
+        zoom: options.zoom,
+      }),
   );
 };

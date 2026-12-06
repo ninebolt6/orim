@@ -60,7 +60,7 @@ const teardown = () => {
 };
 ```
 
-The handle stays alive while viewing; use `rendered.update({ changes: "final" })` to change revision display. Call `teardown()` when your app removes the viewer (route change/unmount); it also cancels a pending render and resets the controller for reuse.
+The handle stays alive while viewing; use `rendered.update({ changes: "final" })` to change revision display. By default, `zoom: "fit-width"` scales each page down when it is wider than its container, which is useful in narrow embedded panels. Pass a positive number such as `zoom: 1.25` for a fixed scale instead (`1` is natural size). It is a render-time option (recreate the renderer to change it), and in flex layouts the host must be width-constrained with `min-width: 0` so the unscaled page cannot stretch the flex item before measurement. Call `teardown()` when your app removes the viewer (route change/unmount); it also cancels a pending render and resets the controller for reuse.
 
 ## XLSX (vanilla)
 

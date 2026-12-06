@@ -42,13 +42,30 @@ describe("DocxViewer", () => {
     const previous = renderDocument.mock.results[0].value as RenderedDocument;
     const destroy = vi.spyOn(previous, "destroy");
 
-    view.rerender(<DocxViewer document={model} changes="final" comments={false} />);
+    view.rerender(
+      <DocxViewer document={model} changes="final" comments={false} zoom="fit-width" />,
+    );
 
     expect(renderDocument).toHaveBeenCalledTimes(2);
     expect(renderDocument.mock.calls.map(([doc]) => doc)).toEqual([model, model]);
-    expect(renderDocument.mock.calls[1][2]).toEqual({ changes: "final", comments: false });
+    expect(renderDocument.mock.calls[1][2]).toEqual({
+      changes: "final",
+      comments: false,
+      zoom: "fit-width",
+    });
     expect(destroy).toHaveBeenCalledOnce();
     expect(view.container.querySelector(".orim-root")?.classList.contains("orim-final")).toBe(true);
+  });
+
+  it("passes fixed numeric zoom to the renderer", () => {
+    const renderDocument = vi.spyOn(core, "renderDocument");
+    render(<DocxViewer document={createDocumentModel("Zoomed viewer")} zoom={1.25} />);
+
+    expect(renderDocument.mock.calls[0][2]).toEqual({
+      changes: "markup",
+      comments: true,
+      zoom: 1.25,
+    });
   });
 
   it("replaces rendered pages when the document changes", () => {
