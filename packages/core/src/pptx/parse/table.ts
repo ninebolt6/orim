@@ -217,7 +217,7 @@ const emphasis = (edge: string) =>
   }<a:fill>${solid("accent1")}</a:fill></a:tcStyle>`;
 
 /** PowerPoint's default "Medium Style 2 – Accent 1", referenced but rarely embedded. */
-export const builtinTableStyles = (): ReadonlyMap<string, Element> => {
+const builtinTableStyles = (): ReadonlyMap<string, Element> => {
   const id = "{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}";
   const xml = `<a:tblStyle xmlns:a="${A}" styleId="${id}"><a:wholeTbl><a:tcTxStyle><a:schemeClr val="dk1"/></a:tcTxStyle><a:tcStyle><a:tcBdr>${[
     "left",

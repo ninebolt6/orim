@@ -5,8 +5,6 @@ export { children, descendants, elements, first, R, textValue } from "../common/
 export const W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
 export const W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
 export const W15 = "http://schemas.microsoft.com/office/word/2012/wordml";
-export const WP = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
-export const A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
 export const attr = (
   element: Element | undefined,

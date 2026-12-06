@@ -2,7 +2,7 @@ import { attr, elements, first } from "../common/xml";
 import { loadOpc, relatedPart, type PackageInput } from "../opc/package";
 import type { Worksheet, XlsxWorkbook } from "./model";
 import { themeColors } from "./colors";
-import { defaultCellStyle, parseStyles } from "./parse/styles";
+import { parseStyles } from "./parse/styles";
 import {
   boolAttribute,
   integerAttribute,
@@ -77,5 +77,3 @@ export const parseXlsx = async (input: PackageInput): Promise<XlsxWorkbook> => {
   const activeSheet = activeSheetIndex(sheets, activeTab, sheetIndexes);
   return { sheets, activeSheet, date1904 };
 };
-
-export { defaultCellStyle };

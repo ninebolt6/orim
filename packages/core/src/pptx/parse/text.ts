@@ -18,7 +18,7 @@ import { defined, layer, type ShapeContext, type SlideContext } from "./context"
 
 type BulletSize = { readonly scale: number } | { readonly points: number };
 
-export interface ParagraphProps {
+interface ParagraphProps {
   readonly align?: TextParagraph["align"];
   readonly marginLeft?: number;
   readonly indent?: number;
@@ -88,7 +88,7 @@ const textColor = (properties: Element, context: SlideContext): string | undefin
   return stop && parseColor(stop, context.scheme);
 };
 
-export const parseRunProps = (
+const parseRunProps = (
   properties: Element | undefined,
   context: SlideContext,
 ): Partial<RunStyle> => {
@@ -128,7 +128,7 @@ const alignments: Readonly<Record<string, TextParagraph["align"]>> = {
   dist: "justify",
 };
 
-export const parseParagraphProps = (
+const parseParagraphProps = (
   properties: Element | undefined,
   context: SlideContext,
 ): ParagraphProps => {
@@ -189,7 +189,7 @@ export const parseListStyle = (element: Element | undefined, context: SlideConte
 
 export const uniformListStyle = (run: Partial<RunStyle>): ListStyle => levels.map(() => ({ run }));
 
-export const mergeListStyles = (...styles: readonly (ListStyle | undefined)[]): ListStyle =>
+const mergeListStyles = (...styles: readonly (ListStyle | undefined)[]): ListStyle =>
   levels.map((level) =>
     styles.reduce<ParagraphProps>((result, style) => mergeParagraph(result, style?.[level]), {}),
   );

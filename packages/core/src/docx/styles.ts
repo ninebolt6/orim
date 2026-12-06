@@ -15,7 +15,7 @@ export type RawRunProperties = Partial<TextStyle> & {
   readonly fontEastAsiaLanguage?: string;
 };
 
-export interface TableStyleProperties {
+interface TableStyleProperties {
   readonly borders: BorderSides;
   readonly margins: CellMargins;
   readonly cellShading?: string;
