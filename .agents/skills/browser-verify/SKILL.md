@@ -123,7 +123,7 @@ console.log("zoom 100%", await measure());
 
 await page.selectOption(".zoom-select", "0.5");
 await settle();
-await page.setViewportSize({ width: 520, height: 900 });
+await page.setViewportSize({ width: 580, height: 900 });
 await settle();
 console.log("zoom 50% after resize", await measure());
 
