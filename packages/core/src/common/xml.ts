@@ -27,13 +27,18 @@ export const elements = (parent: ParentNode | undefined, name: string): Element[
 
 export const descendants = (parent: ParentNode, name: string): Element[] => {
   const result: Element[] = [];
-  const visit = (node: ParentNode): void => {
-    for (const element of children(node)) {
-      if (element.localName === name) result.push(element);
-      visit(element);
-    }
+  const stack: Element[] = [];
+  const pushChildren = (node: ParentNode): void => {
+    const childElements = children(node);
+    for (let index = childElements.length - 1; index >= 0; index--)
+      stack.push(childElements[index]!);
   };
-  visit(parent);
+  pushChildren(parent);
+  while (stack.length) {
+    const element = stack.pop()!;
+    if (element.localName === name) result.push(element);
+    pushChildren(element);
+  }
   return result;
 };
 
