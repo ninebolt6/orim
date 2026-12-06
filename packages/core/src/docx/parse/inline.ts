@@ -76,6 +76,17 @@ const textInline = (
   };
 };
 
+type CollectState = {
+  readonly change: ChangeMark | undefined;
+  readonly href: string | undefined;
+  readonly style: TextStyle | undefined;
+  readonly formattingChange: RevisionInfo | undefined;
+};
+
+type CollectWork =
+  | ({ readonly type: "node"; readonly node: Element } & CollectState)
+  | { readonly type: "endSimpleField"; readonly name: string };
+
 const collectNode = (
   node: Element,
   context: ParseContext,
@@ -84,116 +95,135 @@ const collectNode = (
   style?: TextStyle,
   formattingChange?: RevisionInfo,
 ): void => {
-  const emitText = (element: Element) => {
-    const inline = textInline(element, style, change, formattingChange, context);
-    if (inline) emit(inline);
+  const stack: CollectWork[] = [
+    { type: "node", node, change, href: undefined, style, formattingChange },
+  ];
+  const pushChildren = (nodes: Element[], state: CollectState, exit?: CollectWork): void => {
+    if (exit) stack.push(exit);
+    for (let index = nodes.length - 1; index >= 0; index--)
+      stack.push({ type: "node", node: nodes[index]!, ...state });
   };
-  const handleFieldChar = (element: Element, fieldStyle?: TextStyle) => {
-    const type = attr(element, "fldCharType");
-    if (type === "begin") context.state.fields.begin(fieldStyle);
-    else if (type === "separate") context.state.fields.separate();
-    else if (type === "end") {
+  while (stack.length) {
+    const work = stack.pop()!;
+    if (work.type === "endSimpleField") {
       const field = context.state.fields.end();
-      if (field && liveField(field))
-        emit({ type: "field", name: fieldStateName(field), style: field.style });
+      emit({ type: "field", name: work.name, style: field?.style });
+      continue;
     }
-  };
-  const name = node.localName;
-  if (name === "commentRangeStart" || name === "commentRangeEnd") {
-    const id = attr(node, "id");
-    if (id && name === "commentRangeStart") context.state.commentRanges.start(id);
-    else if (id) context.state.commentRanges.end(id);
-  } else if (name === "commentReference") {
-    const id = attr(node, "id");
-    if (id) emit({ type: "comment-reference", id });
-  } else if (name === "bookmarkStart") {
-    const bookmark = attr(node, "name");
-    if (bookmark) emit({ type: "bookmark", name: bookmark });
-  } else if (name === "fldChar") handleFieldChar(node, style);
-  else if (name === "instrText") {
-    if (context.state.fields.current()?.stage === "instruction")
-      context.state.fields.append(textValue(node));
-  } else if (name === "fldSimple") {
-    const instruction = attr(node, "instr") ?? "";
-    const currentName = fieldName(instruction);
-    if (currentName === "PAGE" || currentName === "NUMPAGES") {
-      context.state.fields.push({ instruction, stage: "result" });
-      for (const child of children(node))
-        collectNode(child, context, change, emit, style, formattingChange);
-      const field = context.state.fields.end();
-      emit({ type: "field", name: currentName, style: field?.style });
-    } else {
-      const href = fieldHref(instruction);
-      const nestedEmit = (inline: Inline) =>
-        emit(href && inline.type === "text" ? { ...inline, href } : inline);
-      for (const child of children(node))
-        collectNode(child, context, change, nestedEmit, style, formattingChange);
-    }
-  } else if (name === "r") {
-    const rPr = first(node, "rPr");
-    const base = context.config.styles.run(
-      context.config.paragraphStyle,
-      attr(first(rPr, "rStyle"), "val"),
-      parseRunProperties(rPr, context.config.theme),
-      node.textContent ?? "",
-    );
-    const rChange = first(rPr, "rPrChange");
-    const runFormatting = rChange ? revisionInfoFrom(rChange) : undefined;
-    for (const child of children(node))
-      if (child.localName !== "rPr") collectNode(child, context, change, emit, base, runFormatting);
-  } else if (name === "hyperlink") {
-    const rel = relationshipId(node);
-    const target = rel ? context.config.rels.get(rel) : undefined;
-    const anchor = attr(node, "anchor");
-    const href = anchor ? `#${anchor}` : target?.external ? target.target : undefined;
-    const nestedEmit = (inline: Inline) =>
-      emit(href && inline.type === "text" ? { ...inline, href } : inline);
-    for (const child of children(node))
-      collectNode(child, context, change, nestedEmit, style, formattingChange);
-  } else {
-    const kind: ChangeKind | undefined =
-      name === "ins"
-        ? "ins"
-        : name === "del"
-          ? "del"
-          : name === "moveFrom"
-            ? "moveFrom"
-            : name === "moveTo"
-              ? "moveTo"
-              : undefined;
-    if (kind) {
-      const nestedChange = changeFrom(node, kind);
-      for (const child of children(node))
-        collectNode(child, context, nestedChange, emit, style, formattingChange);
-    } else if (name === "drawing" || name === "anchor" || name === "inline") {
-      const path = blipPart(node, context.config.rels, context.config.source, context.config.opc);
-      if (path) {
-        const extent = descendants(node, "extent")[0];
-        const width = extent ? (emu(attr(extent, "cx", null)) ?? 0) : undefined;
-        const height = extent ? (emu(attr(extent, "cy", null)) ?? 0) : undefined;
-        emit({ type: "image", path, width, height, change });
+    const state: CollectState = {
+      change: work.change,
+      href: work.href,
+      style: work.style,
+      formattingChange: work.formattingChange,
+    };
+    const emitInline = (inline: Inline) =>
+      emit(work.href && inline.type === "text" ? { ...inline, href: work.href } : inline);
+    const emitText = (element: Element) => {
+      const inline = textInline(element, work.style, work.change, work.formattingChange, context);
+      if (inline) emitInline(inline);
+    };
+    const handleFieldChar = (element: Element, fieldStyle?: TextStyle) => {
+      const type = attr(element, "fldCharType");
+      if (type === "begin") context.state.fields.begin(fieldStyle);
+      else if (type === "separate") context.state.fields.separate();
+      else if (type === "end") {
+        const field = context.state.fields.end();
+        if (field && liveField(field))
+          emitInline({ type: "field", name: fieldStateName(field), style: field.style });
       }
-    } else if (name === "br" || name === "cr")
-      emit({ type: "break", page: attr(node, "type") === "page" });
-    else if (
-      ["t", "delText", "delInstrText", "tab", "sym", "noBreakHyphen", "softHyphen"].includes(name)
-    )
-      emitText(node);
-    else if (name !== "proofErr" && name !== "object" && name !== "pict") {
-      const fallback = name === "AlternateContent" ? elements(node, "Fallback")[0] : undefined;
-      if (fallback) {
-        for (const child of children(fallback))
-          collectNode(child, context, change, emit, style, formattingChange);
-      } else if (
-        name === "AlternateContent" ||
-        name === "sdt" ||
-        name === "sdtContent" ||
-        name === "smartTag" ||
-        name === "customXml" ||
-        name === "Fallback"
-      ) {
-        for (const child of children(node))
-          collectNode(child, context, change, emit, style, formattingChange);
+    };
+    const name = work.node.localName;
+    if (name === "commentRangeStart" || name === "commentRangeEnd") {
+      const id = attr(work.node, "id");
+      if (id && name === "commentRangeStart") context.state.commentRanges.start(id);
+      else if (id) context.state.commentRanges.end(id);
+    } else if (name === "commentReference") {
+      const id = attr(work.node, "id");
+      if (id) emitInline({ type: "comment-reference", id });
+    } else if (name === "bookmarkStart") {
+      const bookmark = attr(work.node, "name");
+      if (bookmark) emitInline({ type: "bookmark", name: bookmark });
+    } else if (name === "fldChar") handleFieldChar(work.node, work.style);
+    else if (name === "instrText") {
+      if (context.state.fields.current()?.stage === "instruction")
+        context.state.fields.append(textValue(work.node));
+    } else if (name === "fldSimple") {
+      const instruction = attr(work.node, "instr") ?? "";
+      const currentName = fieldName(instruction);
+      if (currentName === "PAGE" || currentName === "NUMPAGES") {
+        context.state.fields.push({ instruction, stage: "result" });
+        pushChildren(children(work.node), state, { type: "endSimpleField", name: currentName });
+      } else {
+        pushChildren(children(work.node), {
+          ...state,
+          href: work.href || fieldHref(instruction),
+        });
+      }
+    } else if (name === "r") {
+      const rPr = first(work.node, "rPr");
+      const base = context.config.styles.run(
+        context.config.paragraphStyle,
+        attr(first(rPr, "rStyle"), "val"),
+        parseRunProperties(rPr, context.config.theme),
+        work.node.textContent ?? "",
+      );
+      const rChange = first(rPr, "rPrChange");
+      const runFormatting = rChange ? revisionInfoFrom(rChange) : undefined;
+      pushChildren(
+        children(work.node).filter((child) => child.localName !== "rPr"),
+        { ...state, style: base, formattingChange: runFormatting },
+      );
+    } else if (name === "hyperlink") {
+      const rel = relationshipId(work.node);
+      const target = rel ? context.config.rels.get(rel) : undefined;
+      const anchor = attr(work.node, "anchor");
+      const href = anchor ? `#${anchor}` : target?.external ? target.target : undefined;
+      pushChildren(children(work.node), { ...state, href: work.href || href });
+    } else {
+      const kind: ChangeKind | undefined =
+        name === "ins"
+          ? "ins"
+          : name === "del"
+            ? "del"
+            : name === "moveFrom"
+              ? "moveFrom"
+              : name === "moveTo"
+                ? "moveTo"
+                : undefined;
+      if (kind) {
+        pushChildren(children(work.node), { ...state, change: changeFrom(work.node, kind) });
+      } else if (name === "drawing" || name === "anchor" || name === "inline") {
+        const path = blipPart(
+          work.node,
+          context.config.rels,
+          context.config.source,
+          context.config.opc,
+        );
+        if (path) {
+          const extent = descendants(work.node, "extent")[0];
+          const width = extent ? (emu(attr(extent, "cx", null)) ?? 0) : undefined;
+          const height = extent ? (emu(attr(extent, "cy", null)) ?? 0) : undefined;
+          emitInline({ type: "image", path, width, height, change: work.change });
+        }
+      } else if (name === "br" || name === "cr")
+        emitInline({ type: "break", page: attr(work.node, "type") === "page" });
+      else if (
+        ["t", "delText", "delInstrText", "tab", "sym", "noBreakHyphen", "softHyphen"].includes(name)
+      )
+        emitText(work.node);
+      else if (name !== "proofErr" && name !== "object" && name !== "pict") {
+        const fallback =
+          name === "AlternateContent" ? elements(work.node, "Fallback")[0] : undefined;
+        if (fallback) pushChildren(children(fallback), state);
+        else if (
+          name === "AlternateContent" ||
+          name === "sdt" ||
+          name === "sdtContent" ||
+          name === "smartTag" ||
+          name === "customXml" ||
+          name === "Fallback"
+        )
+          pushChildren(children(work.node), state);
       }
     }
   }

@@ -49,6 +49,14 @@ const normalize = (path: string): string => {
   return parts.join("/");
 };
 
+const hasParserError = (doc: Document): boolean => {
+  if (doc.documentElement?.localName === "parsererror") return true;
+  const walker = doc.createTreeWalker(doc, NodeFilter.SHOW_ELEMENT);
+  for (let node = walker.nextNode(); node; node = walker.nextNode())
+    if ((node as Element).localName === "parsererror") return true;
+  return false;
+};
+
 export const openOpc = (input: ArrayBuffer | Uint8Array): OpcPackage => {
   const zip = openZip(input);
   const xml = async (path: string): Promise<Document> => {
@@ -56,8 +64,7 @@ export const openOpc = (input: ArrayBuffer | Uint8Array): OpcPackage => {
       (await zip.text(normalize(path))).replace(/^<\?xml[^]*?\?>/, ""),
       "application/xml",
     );
-    if (doc.doctype || doc.querySelector("parsererror"))
-      throw new Error(`Invalid XML part: ${path}`);
+    if (doc.doctype || hasParserError(doc)) throw new Error(`Invalid XML part: ${path}`);
     return doc;
   };
   const relCache = new Map<string, Promise<ReadonlyMap<string, Relationship>>>();

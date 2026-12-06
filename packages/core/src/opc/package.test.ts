@@ -25,6 +25,13 @@ describe("OPC relationships", () => {
     await expect(malformed.xml("malformed.xml")).rejects.toThrow("Invalid XML part");
   });
 
+  it("accepts deeply nested valid XML without a recursive selector", async () => {
+    const depth = 4000;
+    const xml = `<root>${"<n>".repeat(depth)}${"</n>".repeat(depth)}</root>`;
+    const opc = openOpc(zipSync({ "part.xml": strToU8(xml) }));
+    expect((await opc.xml("part.xml")).documentElement.localName).toBe("root");
+  });
+
   it.each(["<!DOCTYPE root>", '<!DOCTYPE root [<!ENTITY e "text">]>'])(
     "rejects XML parts with DTD %s",
     async (doctype) => {

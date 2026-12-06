@@ -172,39 +172,73 @@ const parseLineOf = (
   return line ? parseLine(line, fillOptions(context, group)) : undefined;
 };
 
+type TreeWork =
+  | { readonly type: "node"; readonly node: Element; readonly group: Fill | undefined }
+  | {
+      readonly type: "assembleGroup";
+      readonly id: string;
+      readonly name: string;
+      readonly transform: Transform;
+      readonly childBounds: Bounds;
+    };
+
 export const parseTree = (
   parent: Element,
   context: ShapeContext,
   options: TreeOptions,
   group?: Fill,
-): SlideElement[] =>
-  children(parent).flatMap((child): SlideElement[] => {
-    if (xmlBoolean(attr(first(nonVisual(child), "cNvPr"), "hidden"))) return [];
+): SlideElement[] => {
+  const root: SlideElement[] = [];
+  const outputs: SlideElement[][] = [root];
+  const work: TreeWork[] = [];
+  const pushNodes = (nodes: Element[], nodeGroup: Fill | undefined): void => {
+    for (let index = nodes.length - 1; index >= 0; index--)
+      work.push({ type: "node", node: nodes[index]!, group: nodeGroup });
+  };
+  pushNodes(children(parent), group);
+  while (work.length) {
+    const item = work.pop()!;
+    if (item.type === "assembleGroup") {
+      const groupChildren = outputs.pop() ?? [];
+      outputs.at(-1)!.push({
+        kind: "group",
+        id: item.id,
+        name: item.name,
+        transform: item.transform,
+        childBounds: item.childBounds,
+        children: groupChildren,
+      });
+      continue;
+    }
+    const child = item.node;
+    if (xmlBoolean(attr(first(nonVisual(child), "cNvPr"), "hidden"))) continue;
     switch (child.localName) {
       case "sp":
       case "cxnSp":
       case "pic":
-        return parseShape(child, context, options, group);
+        outputs.at(-1)!.push(...parseShape(child, context, options, item.group));
+        break;
       case "grpSp": {
         const groupProperties = first(child, "grpSpPr");
         const xfrm = first(groupProperties, "xfrm");
         const transform = parseTransform(xfrm);
-        if (!transform) return [];
+        if (!transform) break;
         const info = first(nonVisual(child), "cNvPr");
-        const fill = parseFill(fillElement(groupProperties), fillOptions(context, group)) ?? group;
-        return [
-          {
-            kind: "group",
-            id: attr(info, "id") ?? "",
-            name: attr(info, "name") ?? "",
-            transform,
-            childBounds: groupBounds(xfrm, transform),
-            children: parseTree(child, context, options, fill),
-          },
-        ];
+        const fill =
+          parseFill(fillElement(groupProperties), fillOptions(context, item.group)) ?? item.group;
+        outputs.push([]);
+        work.push({
+          type: "assembleGroup",
+          id: attr(info, "id") ?? "",
+          name: attr(info, "name") ?? "",
+          transform,
+          childBounds: groupBounds(xfrm, transform),
+        });
+        pushNodes(children(child), fill);
+        break;
       }
       case "graphicFrame": {
-        if (placeholderOf(child) && options.template) return [];
+        if (placeholderOf(child) && options.template) break;
         const transform = parseTransform(first(child, "xfrm"));
         const info = first(nonVisual(child), "cNvPr");
         const table =
@@ -214,12 +248,15 @@ export const parseTree = (
             { id: attr(info, "id") ?? "", name: attr(info, "name") ?? "", transform },
             context,
           );
-        return table ? [table] : [];
+        if (table) outputs.at(-1)!.push(table);
+        break;
       }
       case "AlternateContent": {
         const choice = first(child, "Fallback") ?? first(child, "Choice");
-        return choice ? parseTree(choice, context, options, group) : [];
+        if (choice) pushNodes(children(choice), item.group);
+        break;
       }
     }
-    return [];
-  });
+  }
+  return root;
+};
