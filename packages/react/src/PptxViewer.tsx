@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
 import type { HTMLAttributes, JSX } from "react";
-import { renderPresentation } from "@orim/core";
-import type { PptxPresentation } from "@orim/core";
+import { renderPresentation } from "@orim/core/pptx";
+import type { PptxPresentation } from "@orim/core/pptx";
 
 export interface PptxViewerProps extends HTMLAttributes<HTMLDivElement> {
   presentation: PptxPresentation | null | undefined;

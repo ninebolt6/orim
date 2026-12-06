@@ -1,6 +1,6 @@
 import { acquireContainerLease } from "../../common/lease";
 import { renderParsed } from "../../common/render-file";
-import type { PackageInput } from "../../opc/package";
+import type { OfficeSource } from "../../source";
 import type { XlsxWorkbook } from "../model";
 import { parseXlsx } from "../parse";
 import { renderWorksheet, type RenderedWorksheet } from "./worksheet";
@@ -136,7 +136,7 @@ export const renderWorkbook = (
 };
 
 export const renderXlsx = async (
-  input: PackageInput,
+  input: OfficeSource,
   container: HTMLElement,
   options: RenderXlsxOptions = {},
 ): Promise<RenderedWorkbook> => {

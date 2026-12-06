@@ -27,11 +27,13 @@ export type {
   Slide,
   SlideElement,
   Spacing,
-  TableCell as PptxTableCell,
+  TableCell,
   TableElement,
-  TableRow as PptxTableRow,
+  TableRow,
   TextBody,
   TextParagraph,
-  TextRun as PptxTextRun,
+  TextRun,
   Transform,
 } from "./model";
+export type { MediaPart } from "../common/media";
+export type { OfficeSource } from "../source";

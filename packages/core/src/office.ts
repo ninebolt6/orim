@@ -1,4 +1,5 @@
-import { findRelationship, loadOpc, type OpcPackage, type PackageInput } from "./opc/package";
+import { findRelationship, loadOpc, type OpcPackage } from "./opc/package";
+import type { OfficeSource } from "./source";
 import { parseDocxOpc } from "./docx/parse/document";
 import { parsePptxOpc } from "./pptx/parse/presentation";
 import { parseXlsxOpc } from "./xlsx/parse";
@@ -48,7 +49,7 @@ const detectOfficeType = async (opc: OpcPackage): Promise<OfficeType> => {
   return type;
 };
 
-export const parseOffice = async (input: PackageInput): Promise<ParsedOffice> => {
+export const parseOffice = async (input: OfficeSource): Promise<ParsedOffice> => {
   const opc = await loadOpc(input);
   const type = await detectOfficeType(opc);
   if (type === "docx") return { kind: type, document: await parseDocxOpc(opc) };

@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { StrictMode } from "react";
 import { cleanup, render } from "@testing-library/react";
-import * as core from "@orim/core";
+import * as core from "@orim/core/docx";
 import { DocxViewer } from "./DocxViewer";
-import type { DocxDocument, RenderedDocument } from "@orim/core";
+import type { DocxDocument, RenderedDocument } from "@orim/core/docx";
 
 const createDocumentModel = (text: string): DocxDocument => {
   return {

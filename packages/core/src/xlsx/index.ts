@@ -1,9 +1,8 @@
 export { parseXlsx } from "./parse";
-export { renderXlsx } from "./render/workbook";
-export { renderWorkbook } from "./render/workbook";
+export { renderXlsx, renderWorkbook } from "./render/workbook";
 export { renderWorksheet } from "./render/worksheet";
-export { formatCellValue } from "./format";
-export { columnName } from "./ref";
+export type { RenderedWorkbook, RenderWorkbookOptions, RenderXlsxOptions } from "./render/workbook";
+export type { RenderedWorksheet } from "./render/worksheet";
 export type {
   Alignment,
   BorderEdge,
@@ -22,5 +21,4 @@ export type {
   Worksheet,
   XlsxWorkbook,
 } from "./model";
-export type { RenderedWorkbook, RenderWorkbookOptions, RenderXlsxOptions } from "./render/workbook";
-export type { RenderedWorksheet } from "./render/worksheet";
+export type { OfficeSource } from "../source";

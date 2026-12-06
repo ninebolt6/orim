@@ -165,7 +165,7 @@ export interface DocxSection {
   readonly blocks: readonly Block[];
 }
 
-type ImagePart = MediaPart;
+export type ImagePart = MediaPart;
 
 export interface DocxDocument {
   readonly sections: readonly DocxSection[];

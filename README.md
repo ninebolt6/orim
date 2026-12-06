@@ -28,7 +28,55 @@ const parsed = await parseOffice(file);
 if (parsed.kind === "docx") console.log(parsed.document.sections.length);
 ```
 
-Word document/template, Excel workbook/template and PowerPoint presentation/template/slideshow main parts are supported, including macro-enabled variants; embedded macros are never executed. Strict OOXML is supported for spreadsheets. Strict Word and PowerPoint packages and unsupported main-part content types fail with explicit errors. Format-specific `parseDocx`, `parseXlsx` and `parsePptx` remain available when the format is already known.
+Word document/template, Excel workbook/template and PowerPoint presentation/template/slideshow main parts are supported, including macro-enabled variants; embedded macros are never executed. Strict OOXML is supported for spreadsheets. Strict Word and PowerPoint packages and unsupported main-part content types fail with explicit errors. Format-specific `parseDocx`, `parseXlsx` and `parsePptx` remain available when the format is already known; import them from `@orim/core/docx`, `@orim/core/xlsx` and `@orim/core/pptx` respectively.
+
+## Module layout and migration
+
+The `@orim/core` root is intentionally small: it exports `parseOffice`, `ParsedOffice` and `OfficeSource`. Format-specific parsing, rendering and model types live in subpath modules that act as namespaces:
+
+```ts
+import { parseDocx, renderDocx, type RenderDocxOptions } from "@orim/core/docx";
+import { parseXlsx, renderWorkbook, type XlsxWorkbook } from "@orim/core/xlsx";
+import { parsePptx, renderPresentation, type PptxPresentation } from "@orim/core/pptx";
+```
+
+When consuming several formats together, namespace imports keep nested model names unambiguous:
+
+```ts
+import * as docx from "@orim/core/docx";
+import * as xlsx from "@orim/core/xlsx";
+
+const openDocument = async (file: Blob): Promise<docx.DocxDocument | xlsx.XlsxWorkbook> => {
+  // ...
+};
+```
+
+The previous flat root imports move as follows:
+
+```ts
+// Before
+import { parseDocx, renderDocument, type RenderOptions } from "@orim/core";
+import { parseXlsx, renderWorksheet, type XlsxWorkbook } from "@orim/core";
+
+// After
+import { parseDocx, renderDocument, type RenderDocxOptions } from "@orim/core/docx";
+import { parseXlsx, renderWorksheet, type XlsxWorkbook } from "@orim/core/xlsx";
+```
+
+`RenderOptions` is now `RenderDocxOptions`, matching `RenderXlsxOptions` and `RenderPptxOptions`. `renderWorksheet(workbook, sheetIndex, container)` is the supported advanced XLSX API for rendering one worksheet without workbook tab chrome; use `renderXlsx`/`renderWorkbook` for the normal workbook UI. Internal utilities such as `COMMENT_LANE_WIDTH_PT`, `columnName` and `formatCellValue` are no longer public.
+
+`@orim/react` re-exports only the model types used by its component props (`DocxDocument`, `XlsxWorkbook`, `PptxPresentation` and `ChangesMode`). Advanced core types should be imported from their format subpaths:
+
+```tsx
+// Before
+import type { DocxDocument, RenderedDocument } from "@orim/react";
+
+// After
+import type { DocxDocument } from "@orim/react";
+import type { RenderedDocument } from "@orim/core/docx";
+```
+
+React usage itself is unchanged: parse at the application boundary and pass the parsed model to `DocxViewer`, `XlsxViewer` or `PptxViewer`.
 
 ## DOCX (vanilla)
 
@@ -41,8 +89,8 @@ Add the controls below, then run the TypeScript in your browser entry module.
 ```
 
 ```ts
-import { renderDocx } from "@orim/core";
-import type { RenderedDocument } from "@orim/core";
+import { renderDocx } from "@orim/core/docx";
+import type { RenderedDocument } from "@orim/core/docx";
 import "@orim/core/docx.css";
 
 const input = document.querySelector<HTMLInputElement>("#file")!;
@@ -92,8 +140,8 @@ This is a separate page/example with its own controls.
 ```
 
 ```ts
-import { renderXlsx } from "@orim/core";
-import type { RenderedWorkbook } from "@orim/core";
+import { renderXlsx } from "@orim/core/xlsx";
+import type { RenderedWorkbook } from "@orim/core/xlsx";
 import "@orim/core/xlsx.css";
 
 const input = document.querySelector<HTMLInputElement>("#file")!;
@@ -133,8 +181,8 @@ Worksheet tabs switch sheets. With a tab focused, ArrowLeft/ArrowRight wrap betw
 `renderPptx` parses a presentation and renders its visible slides stacked vertically. Slides scale to the container width (CSS container query units), so give the container a width.
 
 ```ts
-import { renderPptx } from "@orim/core";
-import type { RenderedPresentation } from "@orim/core";
+import { renderPptx } from "@orim/core/pptx";
+import type { RenderedPresentation } from "@orim/core/pptx";
 import "@orim/core/pptx.css";
 
 const container = document.querySelector<HTMLElement>("#viewer")!;

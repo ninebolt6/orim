@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { unzipSync, zipSync } from "fflate";
 import { buildDocx } from "../../test/docx";
 import { buildXlsx } from "../../test/xlsx";
-import { parseDocx } from "../index";
+import { parseDocx } from "@orim/core/docx";
 import { parseXlsx } from "./parse";
 
 describe("XLSX package parsing", () => {

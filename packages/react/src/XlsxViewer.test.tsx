@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { StrictMode } from "react";
 import { cleanup, fireEvent, render } from "@testing-library/react";
-import * as core from "@orim/core";
+import * as core from "@orim/core/xlsx";
 import { XlsxViewer } from "./XlsxViewer";
-import type { XlsxWorkbook } from "@orim/core";
+import type { XlsxWorkbook } from "@orim/core/xlsx";
 
 const workbook: XlsxWorkbook = {
   activeSheet: 0,

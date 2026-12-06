@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { DocxViewer, PptxViewer, XlsxViewer } from "@orim/react";
-import type { ChangesMode } from "@orim/core";
+import type { ChangesMode } from "@orim/core/docx";
 import { loadSample, parseFile } from "./load";
 import type { LoadResult, SampleKind, View } from "./load";
 
