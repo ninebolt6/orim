@@ -1,11 +1,11 @@
 import { useLayoutEffect, useRef } from "react";
 import type { HTMLAttributes, JSX } from "react";
 import { renderPresentation } from "@orim/core/pptx";
-import type { PptxPresentation } from "@orim/core/pptx";
+import type { PptxPresentation, RenderedPresentation } from "@orim/core/pptx";
 
 export interface PptxViewerProps extends HTMLAttributes<HTMLDivElement> {
   presentation: PptxPresentation | null | undefined;
-  /** Render slides marked hidden in the deck. */
+  /** Render slides marked hidden in the deck; updates in place. */
   hiddenSlides?: boolean;
 }
 
@@ -16,13 +16,36 @@ export const PptxViewer = ({
   ...rest
 }: PptxViewerProps): JSX.Element => {
   const element = useRef<HTMLDivElement>(null);
+  const rendered = useRef<
+    { presentation: PptxPresentation; handle: RenderedPresentation } | undefined
+  >(undefined);
 
   useLayoutEffect(() => {
     const container = element.current;
-    if (!presentation || !container) return;
-    const rendered = renderPresentation(presentation, container, { hiddenSlides });
-    return () => rendered.destroy();
+    const existing = rendered.current;
+    if (!presentation || !container) {
+      existing?.handle.destroy();
+      rendered.current = undefined;
+      return;
+    }
+    if (existing?.presentation === presentation) {
+      existing.handle.update({ hiddenSlides });
+      return;
+    }
+    existing?.handle.destroy();
+    rendered.current = {
+      presentation,
+      handle: renderPresentation(presentation, container, { hiddenSlides }),
+    };
   }, [presentation, hiddenSlides]);
+
+  useLayoutEffect(
+    () => () => {
+      rendered.current?.handle.destroy();
+      rendered.current = undefined;
+    },
+    [],
+  );
 
   return (
     <div {...rest}>

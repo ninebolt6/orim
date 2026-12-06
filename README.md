@@ -17,6 +17,12 @@ Each renderer appends one renderer-owned root element to the host element you pa
 
 React viewers use the same contract through dedicated inner mount nodes, so React-managed children outside that mount are not removed by imperative rendering.
 
+## Render handle lifecycle
+
+`renderDocx`, `renderXlsx` and `renderPptx` resolve after parsing and initial rendering produce a mounted handle. Their `signal` applies only while creation is pending: aborting rejects the promise with `AbortError` and prevents mounting, using the same cancellation path as replacement by a newer render in the host. The signal does not interrupt ZIP parsing or decompression; that work may continue in the background after the promise rejects. The signal does nothing after the handle is created. Call `destroy()` for a mounted handle; `destroy()` is idempotent.
+
+`renderDocument`, `renderWorkbook` and `renderPresentation` create handles synchronously from parsed models and follow the same update/destroy contract. Handles with updateable view state expose `update(partial)`. `update` always merges: omitted fields keep their current values, and calling it after `destroy()` is a no-op. The update types name the updateable surface: `UpdateDocumentOptions` (`changes`, `comments`), `UpdateWorkbookOptions` (`sheetIndex`) and `UpdatePresentationOptions` (`hiddenSlides`). Options outside those types are mount-time-only: DOCX `zoom` and XLSX `onSheetChange`; recreate the renderer to change them. Validation errors, such as an invalid `sheetIndex`, are thrown before touching the current view. If an update redraw itself fails, the handle destroys itself rather than leaving partial output.
+
 ## Parsing Office files
 
 `parseOffice` detects DOCX, XLSX and PPTX from the package's office-document relationship and main-part content type rather than the file name or extension. It opens the package once and returns a discriminated result whose narrowed `document`, `workbook` or `presentation` field is the immutable parsed model:
@@ -152,7 +158,7 @@ const teardown = () => {
 };
 ```
 
-The handle stays alive while viewing; use `rendered.update({ changes: "final" })` to change revision display. By default, `zoom: "fit-width"` scales each page down when it is wider than its container, which is useful in narrow embedded panels. Pass a positive number such as `zoom: 1.25` for a fixed scale instead (`1` is natural size). It is a render-time option (recreate the renderer to change it), and in flex layouts the host must be width-constrained with `min-width: 0` so the unscaled page cannot stretch the flex item before measurement. Call `teardown()` when your app removes the viewer (route change/unmount); it also cancels a pending render and resets the controller for reuse.
+The handle stays alive while viewing; use `rendered.update({ changes: "final" })` to change revision display. By default, `zoom: "fit-width"` scales each page down when it is wider than its container, which is useful in narrow embedded panels. Pass a positive number such as `zoom: 1.25` for a fixed scale instead (`1` is natural size). It is mount-time-only (recreate the renderer to change it), and in flex layouts the host must be width-constrained with `min-width: 0` so the unscaled page cannot stretch the flex item before measurement. Call `teardown()` when your app removes the viewer (route change/unmount); it covers both a pending render and a mounted handle, and resetting the controller makes it reusable.
 
 ## XLSX (vanilla)
 
@@ -220,7 +226,7 @@ const open = async (file: File) => {
 };
 ```
 
-Pass `{ hiddenSlides: true }` to also render slides marked hidden. `parsePptx` returns the immutable `PptxPresentation` model, which `renderPresentation(presentation, container)` renders without re-parsing. Links to other slides scroll to the target slide. Presentations are limited to 1,000 slide-list entries, including hidden slides, and duplicate references to the same slide part are rejected.
+Pass `{ hiddenSlides: true }` to also render slides marked hidden, or update a mounted handle with `rendered.update({ hiddenSlides: true })`. `parsePptx` returns the immutable `PptxPresentation` model, which `renderPresentation(presentation, container)` renders without re-parsing. Links to other slides scroll to the target slide. Presentations are limited to 1,000 slide-list entries, including hidden slides, and duplicate references to the same slide part are rejected.
 
 ## React
 

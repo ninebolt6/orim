@@ -5,23 +5,29 @@ import type { XlsxWorkbook } from "../model";
 import { parseXlsx } from "../parse";
 import { renderWorksheet, type RenderedWorksheet } from "./worksheet";
 
+/** Workbook rendering options that can be merged into an existing render handle. */
+export interface UpdateWorkbookOptions {
+  /** Visible zero-based index into `workbook.sheets`; hidden sheets count, but the target must be visible. */
+  readonly sheetIndex?: number;
+}
+
 export interface RenderedWorkbook {
   readonly workbook: XlsxWorkbook;
   /** The selected zero-based index into `workbook.sheets`. */
   readonly sheetIndex: number;
-  /** Explicitly selects a visible zero-based index into `workbook.sheets`. */
-  update(next: { sheetIndex?: number }): void;
+  /** Merges updateable options; omitted values keep their current state. No-op after `destroy()`. */
+  update(next: UpdateWorkbookOptions): void;
+  /** Idempotently removes the renderer-owned root and resources. */
   destroy(): void;
 }
 
-export interface RenderWorkbookOptions {
-  /** Initial zero-based index into `workbook.sheets`; hidden sheets count, but the target must be visible. */
-  readonly sheetIndex?: number;
-  /** Called after a user selects a visible worksheet tab. */
+export interface RenderWorkbookOptions extends UpdateWorkbookOptions {
+  /** Called after a user selects a visible worksheet tab. Mount-time only. */
   readonly onSheetChange?: (sheetIndex: number) => void;
 }
 
 export interface RenderXlsxOptions extends RenderWorkbookOptions {
+  /** Cancels creation before a handle exists; it does not affect a mounted render. */
   readonly signal?: AbortSignal;
 }
 
@@ -83,7 +89,12 @@ export const renderWorkbook = (
       }
       worksheetView?.destroy();
       sheetIndex = index;
-      worksheetView = renderWorksheet(workbook, index, worksheetContainer);
+      try {
+        worksheetView = renderWorksheet(workbook, index, worksheetContainer);
+      } catch (error) {
+        lease.cancel();
+        throw error;
+      }
       setSelected(index);
       if (notify) options.onSheetChange?.(index);
     };

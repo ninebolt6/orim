@@ -5,6 +5,7 @@ export type {
   RenderDocumentOptions,
   RenderDocxOptions,
   RenderedDocument,
+  UpdateDocumentOptions,
 } from "./render/document";
 export type {
   Block,

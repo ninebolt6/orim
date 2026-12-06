@@ -35,26 +35,40 @@ describe("DocxViewer", () => {
     vi.restoreAllMocks();
   });
 
-  it("re-renders changed options from the same model and destroys the previous render", () => {
+  it("updates changed view options without recreating the renderer", () => {
     const model = createDocumentModel("React viewer");
     const renderDocument = vi.spyOn(core, "renderDocument");
     const view = render(<DocxViewer document={model} changes="markup" comments />);
     const previous = renderDocument.mock.results[0].value as RenderedDocument;
+    const update = vi.spyOn(previous, "update");
     const destroy = vi.spyOn(previous, "destroy");
 
     view.rerender(
       <DocxViewer document={model} changes="final" comments={false} zoom="fit-width" />,
     );
 
+    expect(renderDocument).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledWith({ changes: "final", comments: false });
+    expect(destroy).not.toHaveBeenCalled();
+    expect(view.container.querySelector(".orim-root")?.classList.contains("orim-final")).toBe(true);
+  });
+
+  it("recreates the renderer when mount-time-only zoom changes", () => {
+    const model = createDocumentModel("Zoom changing viewer");
+    const renderDocument = vi.spyOn(core, "renderDocument");
+    const view = render(<DocxViewer document={model} zoom="fit-width" />);
+    const previous = renderDocument.mock.results[0].value as RenderedDocument;
+    const destroy = vi.spyOn(previous, "destroy");
+
+    view.rerender(<DocxViewer document={model} zoom={1.25} />);
+
     expect(renderDocument).toHaveBeenCalledTimes(2);
-    expect(renderDocument.mock.calls.map(([doc]) => doc)).toEqual([model, model]);
     expect(renderDocument.mock.calls[1][2]).toEqual({
-      changes: "final",
-      comments: false,
-      zoom: "fit-width",
+      changes: "markup",
+      comments: true,
+      zoom: 1.25,
     });
     expect(destroy).toHaveBeenCalledOnce();
-    expect(view.container.querySelector(".orim-root")?.classList.contains("orim-final")).toBe(true);
   });
 
   it("passes fixed numeric zoom to the renderer", () => {

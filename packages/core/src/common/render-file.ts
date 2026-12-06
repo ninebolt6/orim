@@ -7,11 +7,17 @@ export const renderParsed = async <Model, Rendered>(
   render: (model: Model) => Rendered,
 ): Promise<Rendered> => {
   let cancelled = false;
+  let rejectCancellation!: (error: DOMException) => void;
+  const cancellation = new Promise<never>((_, reject) => {
+    rejectCancellation = reject;
+  });
+  cancellation.catch(() => undefined);
   let lease: RenderLease;
   const onAbort = (): void => lease.cancel();
   lease = acquireContainerLease(container, () => {
     cancelled = true;
     signal?.removeEventListener("abort", onAbort);
+    rejectCancellation(abortError());
   });
   if (signal?.aborted) lease.cancel();
   else signal?.addEventListener("abort", onAbort, { once: true });
@@ -21,7 +27,7 @@ export const renderParsed = async <Model, Rendered>(
   let model: Model;
   try {
     check();
-    model = await load();
+    model = await Promise.race([load(), cancellation]);
     check();
   } catch (error) {
     const aborted = cancelled || !lease.active;

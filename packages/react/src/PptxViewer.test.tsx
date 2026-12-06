@@ -7,7 +7,10 @@ import type { PptxPresentation, RenderedPresentation } from "@orim/core/pptx";
 const presentation: PptxPresentation = {
   width: 400,
   height: 300,
-  slides: [{ number: 1, hidden: false, elements: [] }],
+  slides: [
+    { number: 1, hidden: false, elements: [] },
+    { number: 2, hidden: true, elements: [] },
+  ],
   media: {},
 };
 
@@ -25,9 +28,11 @@ describe("PptxViewer", () => {
       </PptxViewer>,
     );
     const first = renderPresentation.mock.results[0].value as RenderedPresentation;
+    const update = vi.spyOn(first, "update");
     const destroy = vi.spyOn(first, "destroy");
 
     expect(view.container.querySelector(".orim-pptx-mount > .orim-pptx")).not.toBeNull();
+    expect(view.container.querySelectorAll(".orim-pptx-slide")).toHaveLength(1);
     expect(view.getByText("Companion content")).not.toBeNull();
 
     view.rerender(
@@ -36,7 +41,10 @@ describe("PptxViewer", () => {
       </PptxViewer>,
     );
 
-    expect(destroy).toHaveBeenCalledOnce();
+    expect(renderPresentation).toHaveBeenCalledOnce();
+    expect(update).toHaveBeenCalledWith({ hiddenSlides: true });
+    expect(destroy).not.toHaveBeenCalled();
+    expect(view.container.querySelectorAll(".orim-pptx-slide")).toHaveLength(2);
     expect(view.container.querySelector(".orim-pptx-mount > .orim-pptx")).not.toBeNull();
     expect(view.getByText("Companion content")).not.toBeNull();
   });
