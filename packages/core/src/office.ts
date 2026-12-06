@@ -30,7 +30,8 @@ const mainPartTypes = new Map<string, OfficeType>([
   ["application/vnd.ms-powerpoint.slideshow.macroEnabled.main+xml", "pptx"],
 ]);
 
-const strictRelationships = "http://purl.oclc.org/ooxml/officeDocument/relationships/";
+const strictOfficeDocument =
+  "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
 
 const detectOfficeType = async (opc: OpcPackage): Promise<OfficeType> => {
   const officeDocument = findRelationship(await opc.relationships(""), "officeDocument");
@@ -40,7 +41,7 @@ const detectOfficeType = async (opc: OpcPackage): Promise<OfficeType> => {
   const mime = await opc.mime(mainPart);
   const type = mainPartTypes.get(mime.toLowerCase());
   if (!type) throw new Error(`Unsupported Office document content type: ${mime}.`);
-  if (type !== "xlsx" && officeDocument.type.startsWith(strictRelationships))
+  if (type !== "xlsx" && officeDocument.type === strictOfficeDocument)
     throw new Error(
       "Strict OOXML is supported only for spreadsheets; convert this Word or PowerPoint file to transitional OOXML.",
     );

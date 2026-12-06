@@ -20,12 +20,21 @@ export interface OpcPackage {
   mime(path: string): Promise<string>;
 }
 
+const officeRelationshipPrefixes = [
+  "http://schemas.openxmlformats.org/officeDocument/2006/relationships/",
+  "http://purl.oclc.org/ooxml/officeDocument/relationships/",
+];
+
 export const findRelationship = (
   relationships: ReadonlyMap<string, Relationship>,
   type: string,
 ): Relationship | undefined => {
   for (const relationship of relationships.values())
-    if (!relationship.external && relationship.type.endsWith(`/${type}`)) return relationship;
+    if (
+      !relationship.external &&
+      officeRelationshipPrefixes.some((prefix) => relationship.type === `${prefix}${type}`)
+    )
+      return relationship;
   return undefined;
 };
 
