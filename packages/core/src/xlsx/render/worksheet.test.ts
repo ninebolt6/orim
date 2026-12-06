@@ -67,6 +67,7 @@ describe("XLSX worksheet rendering", () => {
     const container = document.createElement("div");
     const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
 
+    expect(rendered.sheetIndex).toBe(0);
     expect(container.querySelectorAll(".orim-xlsx-column-header")).toHaveLength(3);
     expect(container.querySelectorAll(".orim-xlsx-row-header")).toHaveLength(2);
     expect(container.querySelector(".orim-xlsx-spill")?.textContent).toContain("Spill text");

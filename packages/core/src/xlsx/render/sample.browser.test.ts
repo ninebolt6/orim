@@ -54,4 +54,24 @@ describe("sample XLSX in Chromium", () => {
     rendered.destroy();
     container.remove();
   });
+
+  it("switches worksheets by workbook index in Chromium", async () => {
+    const workbook = await sampleWorkbook();
+    const container = document.createElement("div");
+    document.body.append(container);
+    const rendered = renderWorkbook(workbook, container);
+    const tabs = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+
+    tabs[1]!.click();
+    expect(rendered.sheetIndex).toBe(1);
+    expect(tabs[1]!.getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelectorAll(".orim-xlsx-grid")).toHaveLength(1);
+
+    rendered.update({ sheetIndex: 0 });
+    expect(rendered.sheetIndex).toBe(0);
+    expect(tabs[0]!.getAttribute("aria-selected")).toBe("true");
+    expect(container.querySelectorAll(".orim-xlsx-grid")).toHaveLength(1);
+    rendered.destroy();
+    container.remove();
+  });
 });

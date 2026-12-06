@@ -63,7 +63,7 @@ import { parseDocx, renderDocument, type RenderDocxOptions } from "@orim/core/do
 import { parseXlsx, renderWorksheet, type XlsxWorkbook } from "@orim/core/xlsx";
 ```
 
-`RenderOptions` is now `RenderDocxOptions`, matching `RenderXlsxOptions` and `RenderPptxOptions`. `renderWorksheet(workbook, sheetIndex, container)` is the supported advanced XLSX API for rendering one worksheet without workbook tab chrome; use `renderXlsx`/`renderWorkbook` for the normal workbook UI. Internal utilities such as `COMMENT_LANE_WIDTH_PT`, `columnName` and `formatCellValue` are no longer public.
+`RenderOptions` is now `RenderDocxOptions`, matching `RenderXlsxOptions` and `RenderPptxOptions`. `renderWorksheet(workbook, sheetIndex, container)` is the supported advanced XLSX API for rendering one worksheet without workbook tab chrome; its handle exposes the same index as `sheetIndex`. Use `renderXlsx`/`renderWorkbook` for the normal workbook UI. Internal utilities such as `COMMENT_LANE_WIDTH_PT`, `columnName` and `formatCellValue` are no longer public.
 
 `@orim/react` re-exports only the model types used by its component props (`DocxDocument`, `XlsxWorkbook`, `PptxPresentation` and `ChangesMode`). Advanced core types should be imported from their format subpaths:
 
@@ -76,7 +76,32 @@ import type { DocxDocument } from "@orim/react";
 import type { RenderedDocument } from "@orim/core/docx";
 ```
 
-React usage itself is unchanged: parse at the application boundary and pass the parsed model to `DocxViewer`, `XlsxViewer` or `PptxViewer`.
+React parsing and model flow are unchanged: parse at the application boundary and pass the parsed model to `DocxViewer`, `XlsxViewer` or `PptxViewer`.
+
+XLSX selection uses `sheetIndex` everywhere. It is a zero-based index into the parsed `workbook.sheets` array, so hidden worksheets count even though workbook viewers never render them as targets. For example, with visible `Summary`, hidden `Hidden`, then visible `Data`, the `Data` sheet is `sheetIndex` 2, not visible-position 1.
+
+```ts
+// Before: core
+renderXlsx(file, container, { sheet: 2 });
+rendered.update({ sheet: 2 });
+
+// After: core
+renderXlsx(file, container, { sheetIndex: 2 });
+rendered.update({ sheetIndex: 2 });
+```
+
+```tsx
+// Before: React controlled selection
+<XlsxViewer workbook={workbook} sheet={sheet} onSheetChange={setSheet} />
+
+// After: controlled selection
+<XlsxViewer workbook={workbook} sheetIndex={sheetIndex} onSheetChange={setSheetIndex} />
+
+// After: uncontrolled initial selection
+<XlsxViewer workbook={workbook} defaultSheetIndex={2} />
+```
+
+Explicit hidden, fractional or out-of-range indexes throw `RangeError`. When no explicit index is given, the viewer selects the workbook's active sheet if it is visible, otherwise the first visible sheet; if none are visible it shows an empty notice. In React, pass controlled `sheetIndex` or uncontrolled `defaultSheetIndex`, never both. Controlled tab/keyboard interaction calls `onSheetChange` without changing the visible sheet until the parent updates `sheetIndex`; uncontrolled interaction changes the viewer immediately. `defaultSheetIndex` is evaluated when each workbook object is first shown, and changing it does not move the current workbook's selection. The vanilla core API is imperative rather than controlled/uncontrolled: `update({ sheetIndex })` is an explicit programmatic selection.
 
 ## DOCX (vanilla)
 
@@ -174,7 +199,7 @@ const teardown = () => {
 };
 ```
 
-Worksheet tabs switch sheets. With a tab focused, ArrowLeft/ArrowRight wrap between visible sheets; Home/End select the first/last. This also works in React. To select a sheet programmatically, use `rendered.update({ sheet: index })` with a zero-based, visible worksheet index.
+Worksheet tabs switch sheets. With a tab focused, ArrowLeft/ArrowRight wrap between visible sheets; Home/End select the first/last. This also works in React. To select a sheet programmatically, use `rendered.update({ sheetIndex })`. The index is zero-based into `workbook.sheets`, including hidden worksheets in the count; explicit hidden or out-of-range targets throw `RangeError`.
 
 ## PPTX (vanilla)
 

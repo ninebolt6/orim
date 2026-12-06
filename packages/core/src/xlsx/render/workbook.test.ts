@@ -48,8 +48,8 @@ describe("XLSX workbook rendering", () => {
       expect(document.activeElement).toBe(tabs[position]);
       expect(tabs[position]!.getAttribute("aria-selected")).toBe("true");
       expect(tabs[position]!.tabIndex).toBe(0);
-      expect(rendered.sheet).toBe(position === 0 ? 0 : 2);
-      expect(onSheetChange).toHaveBeenLastCalledWith(rendered.sheet);
+      expect(rendered.sheetIndex).toBe(position === 0 ? 0 : 2);
+      expect(onSheetChange).toHaveBeenLastCalledWith(rendered.sheetIndex);
     }
     tabs[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown" }));
     expect(onSheetChange).toHaveBeenCalledTimes(6);
@@ -71,18 +71,18 @@ describe("XLSX workbook rendering", () => {
     expect(container.textContent).toContain('<img src=x onerror="alert(1)">');
     expect(container.querySelector("img")).toBeNull();
     container.querySelector<HTMLButtonElement>('[role="tab"]')!.click();
-    expect(rendered.sheet).toBe(0);
+    expect(rendered.sheetIndex).toBe(0);
     expect(onSheetChange).toHaveBeenCalledWith(0);
     container.querySelector<HTMLButtonElement>('[role="tab"]:last-child')!.click();
-    expect(rendered.sheet).toBe(2);
+    expect(rendered.sheetIndex).toBe(2);
     expect(onSheetChange).toHaveBeenCalledWith(2);
-    rendered.update({ sheet: 2 });
+    rendered.update({ sheetIndex: 2 });
     rendered.update({});
 
     const replacement = renderWorkbook(workbook([worksheet("Replacement")]), container);
     expect(container.querySelectorAll(".orim-xlsx-book")).toHaveLength(1);
     rendered.destroy();
-    rendered.update({ sheet: 0 });
+    rendered.update({ sheetIndex: 0 });
     expect(container.querySelector(".orim-xlsx-book")).not.toBeNull();
     replacement.destroy();
     expect(container.childElementCount).toBe(0);
@@ -99,14 +99,34 @@ describe("XLSX workbook rendering", () => {
     rendered.destroy();
   });
 
+  it("falls back to the first visible sheet when the active sheet is hidden", () => {
+    const container = document.createElement("div");
+    const rendered = renderWorkbook(
+      workbook(
+        [worksheet("Hidden active", "hidden"), worksheet("First visible"), worksheet("Data")],
+        0,
+      ),
+      container,
+    );
+
+    expect(rendered.sheetIndex).toBe(1);
+    expect(
+      container.querySelector<HTMLButtonElement>('[role="tab"]')?.getAttribute("aria-selected"),
+    ).toBe("true");
+    rendered.destroy();
+  });
+
   it("rejects hidden and out-of-range sheet selections", () => {
     const container = document.createElement("div");
     const model = workbook([worksheet("Visible"), worksheet("Hidden", "hidden")]);
-    expect(() => renderWorkbook(model, container, { sheet: 1 })).toThrow(RangeError);
-    expect(() => renderWorkbook(model, container, { sheet: 2 })).toThrow(RangeError);
-    expect(() => renderWorkbook(model, container, { sheet: -1 })).toThrow(RangeError);
-    expect(() => renderWorkbook(model, container, { sheet: 0.5 })).toThrow(RangeError);
-    expect(() => renderWorkbook(model, container, { sheet: Number.NaN })).toThrow(RangeError);
+    expect(() => renderWorkbook(model, container, { sheetIndex: 1 })).toThrow(RangeError);
+    expect(() => renderWorkbook(model, container, { sheetIndex: 2 })).toThrow(RangeError);
+    expect(() => renderWorkbook(model, container, { sheetIndex: -1 })).toThrow(RangeError);
+    expect(() => renderWorkbook(model, container, { sheetIndex: 0.5 })).toThrow(RangeError);
+    expect(() => renderWorkbook(model, container, { sheetIndex: Number.NaN })).toThrow(RangeError);
+    expect(() =>
+      renderWorkbook(workbook([worksheet("Hidden", "hidden")]), container, { sheetIndex: 0 }),
+    ).toThrow(RangeError);
   });
 
   it("rejects an already-aborted request and cancels parsing after abort", async () => {

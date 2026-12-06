@@ -7,14 +7,18 @@ import { renderWorksheet, type RenderedWorksheet } from "./worksheet";
 
 export interface RenderedWorkbook {
   readonly workbook: XlsxWorkbook;
-  readonly sheet: number;
-  update(next: { sheet?: number }): void;
+  /** The selected zero-based index into `workbook.sheets`. */
+  readonly sheetIndex: number;
+  /** Explicitly selects a visible zero-based index into `workbook.sheets`. */
+  update(next: { sheetIndex?: number }): void;
   destroy(): void;
 }
 
 export interface RenderWorkbookOptions {
-  readonly sheet?: number;
-  readonly onSheetChange?: (index: number) => void;
+  /** Initial zero-based index into `workbook.sheets`; hidden sheets count, but the target must be visible. */
+  readonly sheetIndex?: number;
+  /** Called after a user selects a visible worksheet tab. */
+  readonly onSheetChange?: (sheetIndex: number) => void;
 }
 
 export interface RenderXlsxOptions extends RenderWorkbookOptions {
@@ -39,9 +43,12 @@ export const renderWorkbook = (
   const visibleSheets = workbook.sheets.flatMap((item, index) =>
     item.state === "visible" ? [{ item, index }] : [],
   );
-  let sheet = options.sheet ?? workbook.activeSheet;
-  if (!visibleSheets.length) sheet = -1;
-  else validateSheet(workbook, sheet);
+  const fallback =
+    visibleSheets.find(({ index }) => index === workbook.activeSheet)?.index ??
+    visibleSheets[0]?.index ??
+    -1;
+  if (options.sheetIndex !== undefined) validateSheet(workbook, options.sheetIndex);
+  let sheetIndex = options.sheetIndex ?? fallback;
   let root: HTMLDivElement | undefined;
   let worksheetView: RenderedWorksheet | undefined;
   const lease = acquireContainerLease(container, () => {
@@ -69,13 +76,13 @@ export const renderWorkbook = (
     const selectSheet = (index: number, notify: boolean): void => {
       if (!lease.active) return;
       validateSheet(workbook, index);
-      if (sheet === index && worksheetView) {
+      if (sheetIndex === index && worksheetView) {
         setSelected(index);
         if (notify) options.onSheetChange?.(index);
         return;
       }
       worksheetView?.destroy();
-      sheet = index;
+      sheetIndex = index;
       worksheetView = renderWorksheet(workbook, index, worksheetContainer);
       setSelected(index);
       if (notify) options.onSheetChange?.(index);
@@ -85,8 +92,8 @@ export const renderWorkbook = (
       button.type = "button";
       button.className = "orim-xlsx-tab";
       button.setAttribute("role", "tab");
-      button.setAttribute("aria-selected", String(index === sheet));
-      button.tabIndex = index === sheet ? 0 : -1;
+      button.setAttribute("aria-selected", String(index === sheetIndex));
+      button.tabIndex = index === sheetIndex ? 0 : -1;
       button.append(document.createTextNode(item.name));
       button.addEventListener("click", () => selectSheet(index, true));
       button.addEventListener("keydown", (event) => {
@@ -110,22 +117,22 @@ export const renderWorkbook = (
       tabs.append(button);
     }
     root.append(worksheetContainer, tabs);
-    if (sheet < 0) {
+    if (sheetIndex < 0) {
       const note = document.createElement("div");
       note.className = "orim-xlsx-note";
       note.append(document.createTextNode("No visible worksheets."));
       worksheetContainer.append(note);
     }
     container.append(root);
-    if (sheet >= 0) worksheetView = renderWorksheet(workbook, sheet, worksheetContainer);
+    if (sheetIndex >= 0) worksheetView = renderWorksheet(workbook, sheetIndex, worksheetContainer);
     return {
       workbook,
-      get sheet() {
-        return sheet;
+      get sheetIndex() {
+        return sheetIndex;
       },
       update: (next) => {
-        if (!lease.active || next.sheet === undefined) return;
-        selectSheet(next.sheet, false);
+        if (!lease.active || next.sheetIndex === undefined) return;
+        selectSheet(next.sheetIndex, false);
       },
       destroy: () => lease.cancel(),
     };
@@ -146,7 +153,7 @@ export const renderXlsx = async (
     options.signal,
     (workbook) =>
       renderWorkbook(workbook, container, {
-        sheet: options.sheet,
+        sheetIndex: options.sheetIndex,
         onSheetChange: options.onSheetChange,
       }),
   );

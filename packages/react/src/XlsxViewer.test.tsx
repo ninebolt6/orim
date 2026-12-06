@@ -99,13 +99,72 @@ describe("XlsxViewer", () => {
 
   it("uses controlled selection and destroys the previous worksheet", () => {
     const spy = vi.spyOn(core, "renderWorksheet");
-    const view = render(<XlsxViewer workbook={workbook} sheet={0} />);
+    const view = render(<XlsxViewer workbook={workbook} sheetIndex={0} />);
     const first = spy.mock.results[0]!.value;
     const destroy = vi.spyOn(first, "destroy");
-    view.rerender(<XlsxViewer workbook={workbook} sheet={2} />);
+    view.rerender(<XlsxViewer workbook={workbook} sheetIndex={2} />);
     expect(destroy).toHaveBeenCalledOnce();
     expect(spy.mock.calls.map(([, sheet]) => sheet)).toEqual([0, 2]);
     expect(view.getByRole("tab", { name: "Data" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("does not switch controlled selection on tab click until the prop changes", () => {
+    const onSheetChange = vi.fn();
+    const view = render(
+      <XlsxViewer workbook={workbook} sheetIndex={0} onSheetChange={onSheetChange} />,
+    );
+
+    fireEvent.click(view.getByRole("tab", { name: "Data" }));
+
+    expect(onSheetChange).toHaveBeenCalledWith(2);
+    expect(view.getByRole("tab", { name: "Summary" }).getAttribute("aria-selected")).toBe("true");
+    view.rerender(<XlsxViewer workbook={workbook} sheetIndex={2} onSheetChange={onSheetChange} />);
+    expect(view.getByRole("tab", { name: "Data" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("uses defaultSheetIndex only as the initial uncontrolled selection", () => {
+    const view = render(<XlsxViewer workbook={workbook} defaultSheetIndex={2} />);
+    expect(view.getByRole("tab", { name: "Data" }).getAttribute("aria-selected")).toBe("true");
+
+    view.rerender(<XlsxViewer workbook={workbook} defaultSheetIndex={0} />);
+    expect(view.getByRole("tab", { name: "Data" }).getAttribute("aria-selected")).toBe("true");
+
+    fireEvent.click(view.getByRole("tab", { name: "Summary" }));
+    expect(view.getByRole("tab", { name: "Summary" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("falls back to the first visible sheet when the active sheet is hidden", () => {
+    const hiddenActive = { ...workbook, activeSheet: 1 };
+    const view = render(<XlsxViewer workbook={hiddenActive} />);
+
+    expect(view.getByRole("tab", { name: "Summary" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("applies defaultSheetIndex when a replacement workbook is first shown", () => {
+    const view = render(<XlsxViewer workbook={workbook} defaultSheetIndex={2} />);
+    const replacement = { ...workbook, activeSheet: 0 };
+
+    view.rerender(<XlsxViewer workbook={replacement} defaultSheetIndex={2} />);
+
+    expect(view.getByRole("tab", { name: "Data" }).getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("rejects hidden and invalid explicit sheet indexes", () => {
+    for (const sheetIndex of [1, 3, -1, 0.5, Number.NaN]) {
+      expect(() => render(<XlsxViewer workbook={workbook} sheetIndex={sheetIndex} />)).toThrow(
+        RangeError,
+      );
+      cleanup();
+    }
+    expect(() => render(<XlsxViewer workbook={workbook} defaultSheetIndex={1} />)).toThrow(
+      RangeError,
+    );
+  });
+
+  it("rejects simultaneous controlled and uncontrolled initial selection props", () => {
+    expect(() =>
+      render(<XlsxViewer workbook={workbook} sheetIndex={0} defaultSheetIndex={2} />),
+    ).toThrow(TypeError);
   });
 
   it("does not render a missing workbook and cleans up on unmount", () => {
