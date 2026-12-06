@@ -2,9 +2,13 @@
 
 This project uses Vite+, a unified toolchain for the web. Vite+ is available locally as `pnpm exec vp`; use it for development, checking, testing, building and packing.
 
-- Run `pnpm exec vp check` and `pnpm exec vp test` before handing off changes.
+- Run `pnpm exec vp check`, `pnpm run typecheck`, and `pnpm exec vp test` before handing off changes.
 - Use `pnpm exec vp run -r build` for workspace packages and the demo. Package-local `vite.config.ts` files define pack settings.
 - Keep shared test, lint, and staged-file configuration in the root `vite.config.ts`.
+
+# Verification
+
+- Verify DOM rendering, layout, scrolling, zoom, and pagination changes in real Chromium by following [.agents/skills/browser-verify/SKILL.md](.agents/skills/browser-verify/SKILL.md).
 
 # orim notes
 
