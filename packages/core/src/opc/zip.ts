@@ -57,37 +57,17 @@ const u32 = (view: DataView, offset: number): number => {
   return view.getUint32(offset, true);
 };
 
-const crcTables = [new Uint32Array(256)];
+const crcTable = new Uint32Array(256);
 for (let value = 0; value < 256; value++) {
   let crc = value;
   for (let bit = 0; bit < 8; bit++) crc = crc & 1 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
-  crcTables[0]![value] = crc >>> 0;
-}
-for (let slice = 1; slice < 4; slice++) {
-  const previous = crcTables[slice - 1]!;
-  const current = new Uint32Array(256);
-  for (let value = 0; value < 256; value++)
-    current[value] = (previous[value]! >>> 8) ^ crcTables[0]![previous[value]! & 0xff]!;
-  crcTables.push(current);
+  crcTable[value] = crc >>> 0;
 }
 
 const crc32 = (bytes: Uint8Array): number => {
   let crc = 0xffffffff;
-  let index = 0;
-  for (; index + 4 <= bytes.length; index += 4) {
-    crc ^=
-      bytes[index]! |
-      (bytes[index + 1]! << 8) |
-      (bytes[index + 2]! << 16) |
-      (bytes[index + 3]! << 24);
-    crc =
-      crcTables[3]![crc & 0xff]! ^
-      crcTables[2]![(crc >>> 8) & 0xff]! ^
-      crcTables[1]![(crc >>> 16) & 0xff]! ^
-      crcTables[0]![(crc >>> 24) & 0xff]!;
-  }
-  for (; index < bytes.length; index++)
-    crc = crcTables[0]![(crc ^ bytes[index]!) & 0xff]! ^ (crc >>> 8);
+  for (let index = 0; index < bytes.length; index++)
+    crc = crcTable[(crc ^ bytes[index]!) & 0xff]! ^ (crc >>> 8);
   return (crc ^ 0xffffffff) >>> 0;
 };
 
