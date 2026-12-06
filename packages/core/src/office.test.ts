@@ -28,6 +28,19 @@ const strictRootRelationship = (input: Uint8Array): Uint8Array => {
   return zipSync(archive, { level: 0 });
 };
 
+const prependCustomOfficeRelationship = (input: Uint8Array): Uint8Array => {
+  const archive = unzipSync(input);
+  const path = "_rels/.rels";
+  const xml = strFromU8(archive[path]!);
+  archive[path] = strToU8(
+    xml.replace(
+      /(<Relationships[^>]*>)/,
+      '$1<Relationship Id="custom" Type="https://example.com/officeDocument" Target="missing.xml"/>',
+    ),
+  );
+  return zipSync(archive, { level: 0 });
+};
+
 describe("parseOffice", () => {
   it("parses DOCX, XLSX and PPTX into a discriminated result", async () => {
     const docx = await parseOffice(fixture("fixtures/sample.docx"));
@@ -73,6 +86,24 @@ describe("parseOffice", () => {
       );
       expect(parsed.kind).toBe(variant.kind);
     }
+  });
+
+  it("matches main-part media types case-insensitively", async () => {
+    const input = replaceMainType(
+      fixture("fixtures/sample.docx"),
+      "word/document.xml",
+      "APPLICATION/VND.OPENXMLFORMATS-OFFICEDOCUMENT.WORDPROCESSINGML.DOCUMENT.MAIN+XML",
+    );
+    const parsed = await parseOffice(input);
+    expect(parsed.kind).toBe("docx");
+  });
+
+  it("ignores custom relationships ending in officeDocument", async () => {
+    const parsed = await parseOffice(
+      prependCustomOfficeRelationship(fixture("fixtures/sample.docx")),
+    );
+    if (parsed.kind !== "docx") throw new Error("Expected DOCX result");
+    expect(parsed.document.sections.length).toBeGreaterThan(0);
   });
 
   it("parses strict-namespace spreadsheets", async () => {

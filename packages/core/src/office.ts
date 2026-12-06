@@ -38,7 +38,7 @@ const detectOfficeType = async (opc: OpcPackage): Promise<OfficeType> => {
     throw new Error("Not an Office Open XML package: office document relationship not found.");
   const mainPart = opc.resolve("", officeDocument.target);
   const mime = await opc.mime(mainPart);
-  const type = mainPartTypes.get(mime);
+  const type = mainPartTypes.get(mime.toLowerCase());
   if (!type) throw new Error(`Unsupported Office document content type: ${mime}.`);
   if (type !== "xlsx" && officeDocument.type.startsWith(strictRelationships))
     throw new Error(
