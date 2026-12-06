@@ -5,3 +5,4 @@ coverage/
 .vitest/
 *.tsbuildinfo
 .DS_Store
+bundle-size-report.md

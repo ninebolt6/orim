@@ -6,9 +6,11 @@ import {
   mkdtempSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const sizeScript = join(root, "scripts/size.mjs");
@@ -44,11 +46,18 @@ const formatDelta = (base, current) => {
   return `${sign}${formatBytes(Math.abs(delta))} (${sign}${percent.toFixed(1)}%)`;
 };
 
+const { values, positionals } = parseArgs({
+  options: {
+    report: { type: "string" },
+  },
+  allowPositionals: true,
+});
+
 const mergeHead = spawnSync("git", ["rev-parse", "--verify", "HEAD^2"], {
   cwd: root,
   stdio: "ignore",
 });
-const baseRef = process.argv[2] ?? (mergeHead.status === 0 ? "HEAD^" : null);
+const baseRef = positionals[0] ?? (mergeHead.status === 0 ? "HEAD^" : null);
 if (!baseRef)
   throw new Error(
     "Pass the base ref to compare against, for example: pnpm run size:diff origin/main",
@@ -98,6 +107,7 @@ try {
     "",
   ].join("\n");
   process.stdout.write(report);
+  if (values.report) writeFileSync(values.report, report);
   if (process.env.GITHUB_STEP_SUMMARY)
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
 } finally {

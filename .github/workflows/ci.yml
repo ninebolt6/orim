@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   check:
@@ -26,5 +27,12 @@ jobs:
       - run: pnpm run typecheck
       - run: pnpm exec vp test
       - run: pnpm run build
-      - run: pnpm run size:diff ${{ github.event.pull_request.base.sha || github.event.before }}
+      - run: pnpm run size:diff ${{ github.event.pull_request.base.sha || github.event.before }} --report bundle-size-report.md
+      - name: Comment bundle size report
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+        with:
+          header: bundle-size
+          path: bundle-size-report.md
+          skip_unchanged: true
       - run: pnpm --filter @orim/demo build
