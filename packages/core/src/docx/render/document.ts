@@ -174,6 +174,7 @@ export const renderDocument = (
     commentReferences.clear();
     const draw = () => {
       removeCommentListeners();
+      removeCommentListeners = () => {};
       fields.length = 0;
       commentAnchors.clear();
       commentReferences.clear();
