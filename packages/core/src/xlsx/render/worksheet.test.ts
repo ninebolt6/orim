@@ -406,18 +406,23 @@ describe("XLSX worksheet rendering", () => {
     rendered.destroy();
   });
 
-  it("leaves no partial worksheet when rendering fails", () => {
-    const hostile = makeSheet({});
-    Object.defineProperty(hostile, "showHeaders", {
-      get() {
-        throw new Error("hostile worksheet");
+  it("cancels the lease and removes a partial root when appending fails", () => {
+    const container = document.createElement("div");
+    const originalAppend = container.append.bind(container);
+    Object.defineProperty(container, "append", {
+      configurable: true,
+      value: (...nodes: (Node | string)[]) => {
+        originalAppend(...nodes);
+        throw new Error("append failed");
       },
     });
-    const container = document.createElement("div");
 
-    expect(() => renderWorksheet(makeWorkbook(hostile), 0, container)).toThrow("hostile worksheet");
+    expect(() => renderWorksheet(makeWorkbook(makeSheet({})), 0, container)).toThrow(
+      "append failed",
+    );
     expect(container.childElementCount).toBe(0);
 
+    Object.defineProperty(container, "append", { configurable: true, value: originalAppend });
     const rendered = renderWorksheet(makeWorkbook(makeSheet({})), 0, container);
     expect(container.childElementCount).toBe(1);
     rendered.destroy();
