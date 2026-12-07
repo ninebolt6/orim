@@ -60,6 +60,90 @@ const comparisons: Readonly<Record<ComparisonOperator, (left: number, right: num
 const isComparisonOperator = (value: string | undefined): value is ComparisonOperator =>
   value !== undefined && Object.hasOwn(comparisons, value);
 
+type ScanResult = { readonly nextIndex: number };
+type QuotedLiteralScan = ScanResult & {
+  readonly literal: string;
+  readonly closed: boolean;
+};
+type BracketDirectiveScan = ScanResult & {
+  readonly malformedAction?: "continue" | "break";
+  readonly condition?: Condition;
+  readonly color?: string;
+  readonly literal?: string;
+};
+type ScientificScan = {
+  readonly token: FormatToken;
+  readonly nextIndex: number;
+};
+
+const scanQuotedLiteral = (format: string, start: number): QuotedLiteralScan => {
+  let end = start + 1;
+  while (end < format.length) {
+    if (format[end] !== '"') end++;
+    else if (format[end + 1] === '"') end += 2;
+    else break;
+  }
+  const closed = end < format.length;
+  return {
+    literal: format.slice(start + 1, end).replaceAll('""', '"'),
+    nextIndex: end + (closed ? 1 : 0),
+    closed,
+  };
+};
+
+const scanBracketDirective = (format: string, start: number): BracketDirectiveScan => {
+  const closing = format.indexOf("]", start + 1);
+  if (closing < 0) return { nextIndex: start, malformedAction: "break" };
+  const nextIndex = closing + 1;
+  const directive = format.slice(start + 1, closing);
+  const lower = directive.toLowerCase();
+  const conditional = /^(<=|>=|<>|=|<|>)(-?\d+(?:\.\d+)?)$/.exec(directive);
+  if (conditional) {
+    const operator = conditional[1];
+    if (isComparisonOperator(operator))
+      return { nextIndex, condition: { operator, value: Number(conditional[2]) } };
+    return { nextIndex };
+  }
+  if (lower in namedColors) return { nextIndex, color: namedColors[lower] };
+  const colorIndex = /^color(\d+)$/i.exec(directive);
+  if (colorIndex) {
+    const colorNumber = Number(colorIndex[1]);
+    const paletteIndex = colorNumber + 7;
+    if (colorNumber >= 1 && colorNumber <= 56)
+      return { nextIndex, color: defaultIndexedPalette[paletteIndex] };
+    return { nextIndex, malformedAction: "continue" };
+  }
+  if (directive.startsWith("$")) {
+    const currency = /^\$([^-]*)-/.exec(directive)?.[1] ?? "";
+    return currency ? { nextIndex, literal: currency } : { nextIndex };
+  }
+  return { nextIndex, malformedAction: "continue" };
+};
+
+const scanScientific = (format: string, start: number): ScientificScan | undefined => {
+  const character = format[start]!;
+  const sign = format[start + 1];
+  if ((character !== "E" && character !== "e") || sign === undefined || !"+-".includes(sign))
+    return undefined;
+  let end = start + 2;
+  let exponentPadding = 0;
+  while (format[end] !== undefined && "0#?".includes(format[end]!)) {
+    if (format[end] === "0") exponentPadding++;
+    end++;
+  }
+  if (end === start + 2) return undefined;
+  return {
+    token: {
+      kind: "scientific",
+      value: format.slice(start, end),
+      exponentMarker: character,
+      exponentSign: sign,
+      exponentPadding,
+    },
+    nextIndex: end,
+  };
+};
+
 const maxFormatLength = 4096;
 const tokenizedFormats = new Map<string, readonly FormatSection[]>();
 
@@ -80,29 +164,10 @@ const tokenize = (format: string): readonly FormatSection[] => {
       continue;
     }
     if (character === '"') {
-      const parts: string[] = [];
-      let closed = false;
-      index++;
-      let literalStart = index;
-      while (index < format.length) {
-        if (format[index] === '"' && format[index + 1] === '"') {
-          parts.push(format.slice(literalStart, index), '"');
-          index += 2;
-          literalStart = index;
-        } else if (format[index] === '"') {
-          parts.push(format.slice(literalStart, index));
-          index++;
-          closed = true;
-          break;
-        } else {
-          index++;
-        }
-      }
-      if (!closed) {
-        parts.push(format.slice(literalStart, index));
-        section.valid = false;
-      }
-      push("literal", parts.join(""));
+      const scanned = scanQuotedLiteral(format, index);
+      push("literal", scanned.literal);
+      if (!scanned.closed) section.valid = false;
+      index = scanned.nextIndex;
       continue;
     }
     if (character === "\\") {
@@ -124,36 +189,13 @@ const tokenize = (format: string): readonly FormatSection[] => {
       continue;
     }
     if (character === "[") {
-      const closing = format.indexOf("]", index + 1);
-      if (closing < 0) {
-        section.valid = false;
-        break;
-      }
-      const directive = format.slice(index + 1, closing);
-      const lower = directive.toLowerCase();
-      const conditional = /^(<=|>=|<>|=|<|>)(-?\d+(?:\.\d+)?)$/.exec(directive);
-      if (conditional) {
-        const operator = conditional[1];
-        if (isComparisonOperator(operator))
-          section.condition ??= { operator, value: Number(conditional[2]) };
-      } else if (lower in namedColors) {
-        section.color = namedColors[lower];
-      } else {
-        const colorIndex = /^color(\d+)$/i.exec(directive);
-        if (colorIndex) {
-          const colorNumber = Number(colorIndex[1]);
-          const paletteIndex = colorNumber + 7;
-          if (colorNumber >= 1 && colorNumber <= 56 && paletteIndex < defaultIndexedPalette.length)
-            section.color = defaultIndexedPalette[paletteIndex];
-          else section.valid = false;
-        } else if (directive.startsWith("$")) {
-          const currency = /^\$([^-]*)-/.exec(directive)?.[1] ?? "";
-          if (currency) push("literal", currency);
-        } else {
-          section.valid = false;
-        }
-      }
-      index = closing + 1;
+      const scanned = scanBracketDirective(format, index);
+      if (scanned.malformedAction) section.valid = false;
+      if (scanned.malformedAction === "break") break;
+      if (scanned.condition) section.condition ??= scanned.condition;
+      if (scanned.color) section.color = scanned.color;
+      if (scanned.literal) push("literal", scanned.literal);
+      index = scanned.nextIndex;
       continue;
     }
     const periodText = format.slice(index, index + 5).toUpperCase();
@@ -167,27 +209,11 @@ const tokenize = (format: string): readonly FormatSection[] => {
       index += 3;
       continue;
     }
-    if (
-      (character === "E" || character === "e") &&
-      format[index + 1] !== undefined &&
-      "+-".includes(format[index + 1]!)
-    ) {
-      let end = index + 2;
-      while (format[end] !== undefined && "0#?".includes(format[end]!)) end++;
-      if (end > index + 2) {
-        let exponentPadding = 0;
-        for (let position = index + 2; position < end; position++)
-          if (format[position] === "0") exponentPadding++;
-        section.tokens.push({
-          kind: "scientific",
-          value: format.slice(index, end),
-          exponentMarker: character,
-          exponentSign: format[index + 1]!,
-          exponentPadding,
-        });
-        index = end;
-        continue;
-      }
+    const scientific = scanScientific(format, index);
+    if (scientific) {
+      section.tokens.push(scientific.token);
+      index = scientific.nextIndex;
+      continue;
     }
     if (character.toLowerCase() === "a") {
       const limit = Math.min(index + 4, format.length);
