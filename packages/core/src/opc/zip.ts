@@ -270,7 +270,7 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
   let remaining = Math.max(256 * 1024 * 1024, bytes.byteLength * 8);
   return {
     has: (path) => entries.has(path),
-    paths: () => [...entries.keys()],
+    paths: () => centralEntries.map((entry) => entry.name),
     async read(path) {
       const entry = entries.get(path);
       if (!entry) throw new Error(`ZIP entry not found: ${path}`);
