@@ -88,6 +88,38 @@ describe("Excel number formats", () => {
     expect(formatCellValue(number(12), "unparseable", false).text).toBe("12");
   });
 
+  it("keeps doubled quotes inside quoted literals", () => {
+    expect(formatCellValue(number(12), '"pre""post"0', false).text).toBe('pre"post12');
+    expect(formatCellValue(number(12), '0"pre""post"', false).text).toBe('12pre"post');
+  });
+
+  it("falls back exactly for unterminated quote, bracket, and escape scans", () => {
+    expect(formatCellValue(number(-12.5), '"unterminated;0', false).text).toBe("-12.5");
+    expect(formatCellValue(number(-12.5), "[Red;0", false).text).toBe("-12.5");
+    expect(formatCellValue(number(12.5), "0\\", false).text).toBe("12.5");
+  });
+
+  it("resolves indexed color boundaries exactly", () => {
+    expect(formatCellValue(number(12), "[Color1]0", false)).toEqual({
+      text: "12",
+      color: "#000000",
+    });
+    expect(formatCellValue(number(12), "[Color56]0", false)).toEqual({
+      text: "12",
+      color: "#333333",
+    });
+    expect(formatCellValue(number(12.5), "[Color57]0", false)).toEqual({ text: "12.5" });
+  });
+
+  it("selects valid and invalid sections independently", () => {
+    expect(formatCellValue(number(12.5), "[bad]0;0", false).text).toBe("12.5");
+    expect(formatCellValue(number(-12.5), "[bad]0;0", false).text).toBe("13");
+  });
+
+  it("recognizes scientific notation before scanning letters", () => {
+    expect(formatCellValue(number(12345), "0.00E-00", false).text).toBe("1.23E04");
+  });
+
   it("formats calendar dates and times in both date systems", () => {
     expect(formatCellValue(number(45000), "yyyy-mm-dd", false).text).toBe("2023-03-15");
     expect(formatCellValue(number(45000.5), "m/d/yyyy h:mm", false).text).toBe("3/15/2023 12:00");
