@@ -34,8 +34,6 @@ export interface WorksheetLayout {
   readonly columns: readonly LayoutColumn[];
   readonly merges: readonly LayoutMerge[];
   readonly truncated: boolean;
-  readonly rowAt: ReadonlyMap<number, LayoutRow>;
-  readonly columnAt: ReadonlyMap<number, LayoutColumn>;
   readonly mergeAt: ReadonlyMap<string, LayoutMerge>;
   readonly covered: ReadonlySet<string>;
   readonly hyperlinks: ReadonlyMap<string, string>;
@@ -177,12 +175,7 @@ const buildVisibleAxes = (worksheet: Worksheet, extent: WorksheetExtent): Visibl
   return { rows, columns, truncated };
 };
 
-interface FrozenAxes extends VisibleAxes {
-  readonly rowAt: ReadonlyMap<number, LayoutRow>;
-  readonly columnAt: ReadonlyMap<number, LayoutColumn>;
-}
-
-const applyFrozenOffsets = (axes: VisibleAxes, worksheet: Worksheet): FrozenAxes => {
+const applyFrozenOffsets = (axes: VisibleAxes, worksheet: Worksheet): VisibleAxes => {
   let topOffset = worksheet.showHeaders ? HEADER_HEIGHT : 0;
   const rows = axes.rows.map((row) => {
     if (row.index >= worksheet.frozen.rows) return row;
@@ -197,13 +190,7 @@ const applyFrozenOffsets = (axes: VisibleAxes, worksheet: Worksheet): FrozenAxes
     leftOffset += column.width;
     return frozenColumn;
   });
-  return {
-    rows,
-    columns,
-    truncated: axes.truncated,
-    rowAt: new Map(rows.map((row) => [row.index, row])),
-    columnAt: new Map(columns.map((column) => [column.index, column])),
-  };
+  return { rows, columns, truncated: axes.truncated };
 };
 
 interface MergeProjection {
@@ -218,7 +205,6 @@ const projectMerges = (
   rows: readonly LayoutRow[],
   columns: readonly LayoutColumn[],
   cells: ReadonlyMap<string, Cell>,
-  truncated: boolean,
 ): MergeProjection => {
   const merges: LayoutMerge[] = [];
   const mergeAt = new Map<string, LayoutMerge>();
@@ -227,7 +213,7 @@ const projectMerges = (
   const occupied = new Uint8Array(cellCount);
   // Valid merge ranges do not overlap, so their visible areas fit within the grid.
   let mergeScans = 0;
-  let mergeTruncated = truncated;
+  let truncated = false;
   for (const range of worksheet.merges) {
     const projection = projectVisibleRange(rows, columns, range);
     if (!projection) continue;
@@ -235,7 +221,7 @@ const projectMerges = (
     const columnSpan = projection.right - projection.left;
     const area = rowSpan * columnSpan;
     if (mergeScans + area > cellCount) {
-      mergeTruncated = true;
+      truncated = true;
       break;
     }
     mergeScans += area;
@@ -280,7 +266,7 @@ const projectMerges = (
       }
     }
   }
-  return { merges, mergeAt, covered, truncated: mergeTruncated };
+  return { merges, mergeAt, covered, truncated };
 };
 
 interface HyperlinkProjection {
@@ -293,14 +279,13 @@ const projectHyperlinks = (
   rows: readonly LayoutRow[],
   columns: readonly LayoutColumn[],
   covered: ReadonlySet<string>,
-  truncated: boolean,
 ): HyperlinkProjection => {
   const hyperlinks = new Map<string, string>();
   const cellCount = rows.length * columns.length;
   // Allow limited overlapping hyperlink ranges while bounding pathological rescanning.
   const hyperlinkScanLimit = cellCount * 4;
   let hyperlinkScans = 0;
-  let hyperlinkTruncated = truncated;
+  let truncated = false;
   for (const link of worksheet.hyperlinks) {
     if (hyperlinks.size >= cellCount - covered.size) break;
     const href = safeHref(link.href);
@@ -309,7 +294,7 @@ const projectHyperlinks = (
     if (!projection) continue;
     const area = (projection.bottom - projection.top) * (projection.right - projection.left);
     if (hyperlinkScans + area > hyperlinkScanLimit) {
-      hyperlinkTruncated = true;
+      truncated = true;
       break;
     }
     hyperlinkScans += area;
@@ -325,7 +310,7 @@ const projectHyperlinks = (
       }
     }
   }
-  return { hyperlinks, truncated: hyperlinkTruncated };
+  return { hyperlinks, truncated };
 };
 
 export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
@@ -333,27 +318,18 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
     buildVisibleAxes(worksheet, worksheetExtent(worksheet)),
     worksheet,
   );
-  const mergeProjection = projectMerges(
-    worksheet,
-    axes.rows,
-    axes.columns,
-    cellMap(worksheet),
-    axes.truncated,
-  );
+  const mergeProjection = projectMerges(worksheet, axes.rows, axes.columns, cellMap(worksheet));
   const hyperlinkProjection = projectHyperlinks(
     worksheet,
     axes.rows,
     axes.columns,
     mergeProjection.covered,
-    mergeProjection.truncated,
   );
   return {
     rows: axes.rows,
     columns: axes.columns,
     merges: mergeProjection.merges,
-    truncated: hyperlinkProjection.truncated,
-    rowAt: axes.rowAt,
-    columnAt: axes.columnAt,
+    truncated: axes.truncated || mergeProjection.truncated || hyperlinkProjection.truncated,
     mergeAt: mergeProjection.mergeAt,
     covered: mergeProjection.covered,
     hyperlinks: hyperlinkProjection.hyperlinks,

@@ -330,21 +330,6 @@ describe("XLSX layout", () => {
     expect(narrowerProjection.truncated).toBe(false);
   });
 
-  it("shares frozen replacement objects between axes and lookup maps", () => {
-    const layout = computeLayout(
-      worksheet({
-        rows: [{ index: 0, hidden: false, height: 10, cells: [] }],
-        columns: [{ min: 0, max: 0, hidden: false, width: 80 }],
-        frozen: { rows: 1, columns: 1 },
-      }),
-    );
-
-    expect(layout.rowAt.get(0)).toBe(layout.rows[0]);
-    expect(layout.columnAt.get(0)).toBe(layout.columns[0]);
-    expect(layout.rows[0]!.stickyTop).toBe(HEADER_HEIGHT);
-    expect(layout.columns[0]!.stickyLeft).toBe(HEADER_WIDTH);
-  });
-
   it("accumulates frozen row offsets over several row heights", () => {
     const layout = computeLayout(
       worksheet({
