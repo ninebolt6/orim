@@ -306,6 +306,63 @@ describe("XLSX layout", () => {
     expect(layout.hyperlinks.has("1:1")).toBe(false);
   });
 
+  it("uses the visible column count to drive the row cap", () => {
+    const rows = [
+      {
+        index: 250,
+        hidden: false,
+        cells: [{ column: 99, value: { type: "number" as const, value: 1 }, style: style() }],
+      },
+    ];
+    const wide = computeLayout(worksheet({ rows }));
+    expect(wide.columns).toHaveLength(100);
+    expect(wide.rows).toHaveLength(200);
+    expect(wide.truncated).toBe(true);
+
+    const narrowerProjection = computeLayout(
+      worksheet({
+        rows,
+        columns: [{ min: 0, max: 49, hidden: true }],
+      }),
+    );
+    expect(narrowerProjection.columns).toHaveLength(50);
+    expect(narrowerProjection.rows).toHaveLength(251);
+    expect(narrowerProjection.truncated).toBe(false);
+  });
+
+  it("shares frozen replacement objects between axes and lookup maps", () => {
+    const layout = computeLayout(
+      worksheet({
+        rows: [{ index: 0, hidden: false, height: 10, cells: [] }],
+        columns: [{ min: 0, max: 0, hidden: false, width: 80 }],
+        frozen: { rows: 1, columns: 1 },
+      }),
+    );
+
+    expect(layout.rowAt.get(0)).toBe(layout.rows[0]);
+    expect(layout.columnAt.get(0)).toBe(layout.columns[0]);
+    expect(layout.rows[0]!.stickyTop).toBe(HEADER_HEIGHT);
+    expect(layout.columns[0]!.stickyLeft).toBe(HEADER_WIDTH);
+  });
+
+  it("accumulates frozen row offsets over several row heights", () => {
+    const layout = computeLayout(
+      worksheet({
+        rows: [10, 20, 30].map((height, index) => ({
+          index,
+          hidden: false,
+          height,
+          cells: [],
+        })),
+        frozen: { rows: 3, columns: 0 },
+      }),
+    );
+
+    expect(layout.rows[0]!.stickyTop).toBeCloseTo(HEADER_HEIGHT);
+    expect(layout.rows[1]!.stickyTop).toBeCloseTo(HEADER_HEIGHT + (10 * 4) / 3);
+    expect(layout.rows[2]!.stickyTop).toBeCloseTo(HEADER_HEIGHT + (30 * 4) / 3);
+  });
+
   it("anchors frozen cells at the origin when headers are hidden", () => {
     const layout = computeLayout(
       worksheet({

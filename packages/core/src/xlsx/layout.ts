@@ -98,9 +98,12 @@ const columnRange = (worksheet: Worksheet, column: number) => {
   return worksheet.columns.find((range) => range.min <= column && column <= range.max);
 };
 
-export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
-  const rowsByIndex = new Map(worksheet.rows.map((row) => [row.index, row]));
-  const cells = cellMap(worksheet);
+interface WorksheetExtent {
+  readonly bottom: number;
+  readonly right: number;
+}
+
+const worksheetExtent = (worksheet: Worksheet): WorksheetExtent => {
   let bottom = Math.max(-1, worksheet.frozen.rows - 1);
   let right = Math.max(-1, worksheet.frozen.columns - 1);
   let styledExtent = false;
@@ -128,9 +131,19 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
   }
   if (styledExtent && bottom >= 0 && right < 0) right = 0;
   if (styledExtent && right >= 0 && bottom < 0) bottom = 0;
+  return { bottom, right };
+};
+
+interface VisibleAxes {
+  readonly rows: readonly LayoutRow[];
+  readonly columns: readonly LayoutColumn[];
+  readonly truncated: boolean;
+}
+
+const buildVisibleAxes = (worksheet: Worksheet, extent: WorksheetExtent): VisibleAxes => {
   let truncated = worksheet.truncated === true;
   const columns: LayoutColumn[] = [];
-  for (let index = 0; index <= right; index++) {
+  for (let index = 0; index <= extent.right; index++) {
     if (index >= MAX_COLUMNS) {
       truncated = true;
       break;
@@ -147,8 +160,9 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
     MAX_ROWS,
     Math.max(1, Math.floor(MAX_CELLS / Math.max(1, columns.length))),
   );
+  const rowsByIndex = new Map(worksheet.rows.map((row) => [row.index, row]));
   const rows: LayoutRow[] = [];
-  for (let index = 0; index <= bottom; index++) {
+  for (let index = 0; index <= extent.bottom; index++) {
     if (rowsByIndex.get(index)?.hidden) continue;
     if (rows.length >= maxRows) {
       truncated = true;
@@ -160,28 +174,52 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
       height: source?.height ?? worksheet.defaultRowHeight,
     });
   }
-  const visibleRows = new Map(rows.map((row, index) => [row.index, index]));
-  const visibleColumns = new Map(columns.map((column, index) => [column.index, index]));
-  const rowAt = new Map(rows.map((row) => [row.index, row]));
-  const columnAt = new Map(columns.map((column) => [column.index, column]));
+  return { rows, columns, truncated };
+};
+
+interface FrozenAxes extends VisibleAxes {
+  readonly rowAt: ReadonlyMap<number, LayoutRow>;
+  readonly columnAt: ReadonlyMap<number, LayoutColumn>;
+}
+
+const applyFrozenOffsets = (axes: VisibleAxes, worksheet: Worksheet): FrozenAxes => {
   let topOffset = worksheet.showHeaders ? HEADER_HEIGHT : 0;
-  for (const row of rows) {
-    if (row.index < worksheet.frozen.rows) {
-      const frozenRow = { ...row, stickyTop: topOffset };
-      rowAt.set(row.index, frozenRow);
-      rows[visibleRows.get(row.index)!] = frozenRow;
-      topOffset += (row.height * 4) / 3;
-    }
-  }
+  const rows = axes.rows.map((row) => {
+    if (row.index >= worksheet.frozen.rows) return row;
+    const frozenRow = { ...row, stickyTop: topOffset };
+    topOffset += (row.height * 4) / 3;
+    return frozenRow;
+  });
   let leftOffset = worksheet.showHeaders ? HEADER_WIDTH : 0;
-  for (const column of columns) {
-    if (column.index < worksheet.frozen.columns) {
-      const frozenColumn = { ...column, stickyLeft: leftOffset };
-      columnAt.set(column.index, frozenColumn);
-      columns[visibleColumns.get(column.index)!] = frozenColumn;
-      leftOffset += column.width;
-    }
-  }
+  const columns = axes.columns.map((column) => {
+    if (column.index >= worksheet.frozen.columns) return column;
+    const frozenColumn = { ...column, stickyLeft: leftOffset };
+    leftOffset += column.width;
+    return frozenColumn;
+  });
+  return {
+    rows,
+    columns,
+    truncated: axes.truncated,
+    rowAt: new Map(rows.map((row) => [row.index, row])),
+    columnAt: new Map(columns.map((column) => [column.index, column])),
+  };
+};
+
+interface MergeProjection {
+  readonly merges: readonly LayoutMerge[];
+  readonly mergeAt: ReadonlyMap<string, LayoutMerge>;
+  readonly covered: ReadonlySet<string>;
+  readonly truncated: boolean;
+}
+
+const projectMerges = (
+  worksheet: Worksheet,
+  rows: readonly LayoutRow[],
+  columns: readonly LayoutColumn[],
+  cells: ReadonlyMap<string, Cell>,
+  truncated: boolean,
+): MergeProjection => {
   const merges: LayoutMerge[] = [];
   const mergeAt = new Map<string, LayoutMerge>();
   const covered = new Set<string>();
@@ -189,6 +227,7 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
   const occupied = new Uint8Array(cellCount);
   // Valid merge ranges do not overlap, so their visible areas fit within the grid.
   let mergeScans = 0;
+  let mergeTruncated = truncated;
   for (const range of worksheet.merges) {
     const projection = projectVisibleRange(rows, columns, range);
     if (!projection) continue;
@@ -196,7 +235,7 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
     const columnSpan = projection.right - projection.left;
     const area = rowSpan * columnSpan;
     if (mergeScans + area > cellCount) {
-      truncated = true;
+      mergeTruncated = true;
       break;
     }
     mergeScans += area;
@@ -241,10 +280,27 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
       }
     }
   }
+  return { merges, mergeAt, covered, truncated: mergeTruncated };
+};
+
+interface HyperlinkProjection {
+  readonly hyperlinks: ReadonlyMap<string, string>;
+  readonly truncated: boolean;
+}
+
+const projectHyperlinks = (
+  worksheet: Worksheet,
+  rows: readonly LayoutRow[],
+  columns: readonly LayoutColumn[],
+  covered: ReadonlySet<string>,
+  truncated: boolean,
+): HyperlinkProjection => {
   const hyperlinks = new Map<string, string>();
+  const cellCount = rows.length * columns.length;
   // Allow limited overlapping hyperlink ranges while bounding pathological rescanning.
   const hyperlinkScanLimit = cellCount * 4;
   let hyperlinkScans = 0;
+  let hyperlinkTruncated = truncated;
   for (const link of worksheet.hyperlinks) {
     if (hyperlinks.size >= cellCount - covered.size) break;
     const href = safeHref(link.href);
@@ -253,7 +309,7 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
     if (!projection) continue;
     const area = (projection.bottom - projection.top) * (projection.right - projection.left);
     if (hyperlinkScans + area > hyperlinkScanLimit) {
-      truncated = true;
+      hyperlinkTruncated = true;
       break;
     }
     hyperlinkScans += area;
@@ -269,7 +325,39 @@ export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
       }
     }
   }
-  return { rows, columns, merges, truncated, rowAt, columnAt, mergeAt, covered, hyperlinks };
+  return { hyperlinks, truncated: hyperlinkTruncated };
+};
+
+export const computeLayout = (worksheet: Worksheet): WorksheetLayout => {
+  const axes = applyFrozenOffsets(
+    buildVisibleAxes(worksheet, worksheetExtent(worksheet)),
+    worksheet,
+  );
+  const mergeProjection = projectMerges(
+    worksheet,
+    axes.rows,
+    axes.columns,
+    cellMap(worksheet),
+    axes.truncated,
+  );
+  const hyperlinkProjection = projectHyperlinks(
+    worksheet,
+    axes.rows,
+    axes.columns,
+    mergeProjection.covered,
+    mergeProjection.truncated,
+  );
+  return {
+    rows: axes.rows,
+    columns: axes.columns,
+    merges: mergeProjection.merges,
+    truncated: hyperlinkProjection.truncated,
+    rowAt: axes.rowAt,
+    columnAt: axes.columnAt,
+    mergeAt: mergeProjection.mergeAt,
+    covered: mergeProjection.covered,
+    hyperlinks: hyperlinkProjection.hyperlinks,
+  };
 };
 
 export const layoutKey = key;
