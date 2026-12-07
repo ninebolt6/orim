@@ -177,7 +177,7 @@ const createColumnHeader = (
   });
   handle.addEventListener("pointermove", (event: PointerEvent) => {
     if (activePointer !== event.pointerId) return;
-    resizeColumn(columnIndex, Math.max(MIN_COLUMN_WIDTH, startWidth + event.clientX - startX));
+    resizeColumn(columnIndex, startWidth + event.clientX - startX);
   });
   const stopResizing = (event: PointerEvent): void => {
     if (activePointer !== event.pointerId) return;
@@ -267,19 +267,6 @@ const createCell = (
   }
   td.append(content);
   return { td, content, alignment, fill };
-};
-
-const createTruncationNote = (
-  document: Document,
-  rowCount: number,
-  columnCount: number,
-): HTMLDivElement => {
-  const note = document.createElement("div");
-  note.className = "orim-xlsx-note";
-  note.append(
-    document.createTextNode(`Showing the first ${rowCount} rows and ${columnCount} columns.`),
-  );
-  return note;
 };
 
 export const renderWorksheet = (
@@ -467,7 +454,14 @@ export const renderWorksheet = (
     table.append(body);
     scroll.append(table);
     if (truncated) {
-      scroll.append(createTruncationNote(document, layout.rows.length, layout.columns.length));
+      const note = document.createElement("div");
+      note.className = "orim-xlsx-note";
+      note.append(
+        document.createTextNode(
+          `Showing the first ${layout.rows.length} rows and ${layout.columns.length} columns.`,
+        ),
+      );
+      scroll.append(note);
     }
     root.append(scroll);
     container.append(root);
