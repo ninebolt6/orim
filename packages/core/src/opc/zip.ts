@@ -2,6 +2,7 @@ const decoder = new TextDecoder();
 const MAX_ENTRY_SIZE = 64 * 1024 * 1024;
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50;
+const CENTRAL_DIRECTORY_DIGITAL_SIGNATURE = 0x05054b50;
 const LOCAL_FILE_SIGNATURE = 0x04034b50;
 const END_OF_CENTRAL_DIRECTORY_LENGTH = 22;
 const CENTRAL_DIRECTORY_HEADER_LENGTH = 46;
@@ -150,17 +151,19 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
   if (end < 0) throw new Error("Invalid ZIP: end-of-central-directory record not found.");
   const disk = u16(view, end + 4);
   const directoryDisk = u16(view, end + 6);
+  const entriesOnDisk = u16(view, end + 8);
   const count = u16(view, end + 10);
   const directorySize = u32(view, end + 12);
   const directoryOffset = u32(view, end + 16);
   if (disk || directoryDisk || count === 0xffff || directoryOffset === 0xffffffff) {
     throw new Error("ZIP64 and multi-disk archives are not supported.");
   }
+  if (entriesOnDisk !== count) throw new Error("Invalid ZIP central directory entry count.");
   if (!withinArchive(directoryOffset, directorySize)) {
     throw new Error("Invalid ZIP: central directory is outside the archive.");
   }
   const directoryEnd = directoryOffset + directorySize;
-  if (directoryEnd > end) throw new Error("Invalid ZIP central directory.");
+  if (directoryEnd !== end) throw new Error("Invalid ZIP central directory.");
 
   const entries = new Map<string, CentralEntry>();
   const centralEntries: CentralEntry[] = [];
@@ -203,6 +206,13 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     centralEntries.push(entry);
     entries.set(entry.name, entry);
     cursor += entryLength;
+  }
+  if (cursor !== directoryEnd) {
+    if (!withinArchive(cursor, 6) || u32(view, cursor) !== CENTRAL_DIRECTORY_DIGITAL_SIGNATURE)
+      throw new Error("Invalid ZIP central directory.");
+    const signatureLength = u16(view, cursor + 4);
+    cursor += 6 + signatureLength;
+    if (cursor !== directoryEnd) throw new Error("Invalid ZIP central directory.");
   }
 
   const dataDescriptorLength = (entry: CentralEntry, dataEnd: number): number => {

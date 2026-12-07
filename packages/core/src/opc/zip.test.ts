@@ -166,6 +166,45 @@ describe("ZIP reader", () => {
     expect(() => openZip(bytes)).toThrow("Invalid ZIP central directory.");
   });
 
+  it("ignores a central directory digital signature", async () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const eocd = findSignature(bytes, 0x06054b50);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const length = 8;
+    const output = new Uint8Array(bytes.byteLength + length);
+    output.set(bytes.subarray(0, eocd));
+    output.set(bytes.subarray(eocd), eocd + length);
+    const outputView = new DataView(output.buffer, output.byteOffset, output.byteLength);
+    outputView.setUint32(eocd, 0x05054b50, true);
+    outputView.setUint16(eocd + 4, 2, true);
+    output[eocd + 6] = 1;
+    output[eocd + 7] = 2;
+    outputView.setUint32(eocd + length + 12, view.getUint32(eocd + 12, true) + length, true);
+    expect(await openZip(output).text("file.txt")).toBe("content");
+  });
+
+  it("rejects trailing bytes inside the declared central directory", () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const eocd = findSignature(bytes, 0x06054b50);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const output = new Uint8Array(bytes.byteLength + 1);
+    output.set(bytes.subarray(0, eocd));
+    output.set(bytes.subarray(eocd), eocd + 1);
+    new DataView(output.buffer, output.byteOffset, output.byteLength).setUint32(
+      eocd + 1 + 12,
+      view.getUint32(eocd + 12, true) + 1,
+      true,
+    );
+    expect(() => openZip(output)).toThrow("Invalid ZIP central directory.");
+  });
+
+  it("rejects inconsistent central directory entry counts", () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const eocd = findSignature(bytes, 0x06054b50);
+    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setUint16(eocd + 8, 0, true);
+    expect(() => openZip(bytes)).toThrow("Invalid ZIP central directory entry count.");
+  });
+
   it("rejects local headers outside the archive", async () => {
     const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
     const central = findSignature(bytes, 0x02014b50);
