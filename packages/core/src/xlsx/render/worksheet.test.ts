@@ -307,6 +307,51 @@ describe("XLSX worksheet rendering", () => {
     rendered.destroy();
   }, 15000);
 
+  it("does not pin a merge that crosses a freeze boundary", () => {
+    const worksheet = makeSheet({
+      frozen: { rows: 1, columns: 0 },
+      rows: [
+        {
+          index: 0,
+          hidden: false,
+          cells: [{ column: 0, value: { type: "string", value: "merged" }, style }],
+        },
+        { index: 1, hidden: false, cells: [] },
+      ],
+      merges: [{ top: 0, left: 0, bottom: 1, right: 0 }],
+    });
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
+    const merged = container.querySelector<HTMLTableCellElement>("tbody td")!;
+
+    expect(merged.rowSpan).toBe(2);
+    expect(merged.style.position).toBe("");
+    expect(merged.style.top).toBe("");
+    rendered.destroy();
+  });
+
+  it("cancels the lease and removes a partial root when appending fails", () => {
+    const container = document.createElement("div");
+    const originalAppend = container.append.bind(container);
+    Object.defineProperty(container, "append", {
+      configurable: true,
+      value: (...nodes: (Node | string)[]) => {
+        originalAppend(...nodes);
+        throw new Error("append failed");
+      },
+    });
+
+    expect(() => renderWorksheet(makeWorkbook(makeSheet({})), 0, container)).toThrow(
+      "append failed",
+    );
+    expect(container.childElementCount).toBe(0);
+
+    Object.defineProperty(container, "append", { configurable: true, value: originalAppend });
+    const rendered = renderWorksheet(makeWorkbook(makeSheet({})), 0, container);
+    expect(container.childElementCount).toBe(1);
+    rendered.destroy();
+  });
+
   it("keeps overlapping merges from occupying cells twice", () => {
     const worksheet = makeSheet({
       showHeaders: false,
