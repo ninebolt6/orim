@@ -172,22 +172,11 @@ const parseLineOf = (
   return line ? parseLine(line, fillOptions(context, group)) : undefined;
 };
 
-type TreeWork =
-  | {
-      readonly type: "node";
-      readonly node: Element;
-      readonly group: Fill | undefined;
-      readonly target: SlideElement[];
-    }
-  | {
-      readonly type: "assembleGroup";
-      readonly id: string;
-      readonly name: string;
-      readonly transform: Transform;
-      readonly childBounds: Bounds;
-      readonly children: SlideElement[];
-      readonly target: SlideElement[];
-    };
+interface TreeWork {
+  readonly node: Element;
+  readonly group: Fill | undefined;
+  readonly target: SlideElement[];
+}
 
 export const parseTree = (
   parent: Element,
@@ -203,22 +192,11 @@ export const parseTree = (
     target: SlideElement[],
   ): void => {
     for (let index = nodes.length - 1; index >= 0; index--)
-      work.push({ type: "node", node: nodes[index]!, group: nodeGroup, target });
+      work.push({ node: nodes[index]!, group: nodeGroup, target });
   };
   pushNodes(children(parent), group, root);
   while (work.length) {
     const item = work.pop()!;
-    if (item.type === "assembleGroup") {
-      item.target.push({
-        kind: "group",
-        id: item.id,
-        name: item.name,
-        transform: item.transform,
-        childBounds: item.childBounds,
-        children: item.children,
-      });
-      continue;
-    }
     const child = item.node;
     if (xmlBoolean(attr(first(nonVisual(child), "cNvPr"), "hidden"))) continue;
     switch (child.localName) {
@@ -236,14 +214,13 @@ export const parseTree = (
         const fill =
           parseFill(fillElement(groupProperties), fillOptions(context, item.group)) ?? item.group;
         const groupChildren: SlideElement[] = [];
-        work.push({
-          type: "assembleGroup",
+        item.target.push({
+          kind: "group",
           id: attr(info, "id") ?? "",
           name: attr(info, "name") ?? "",
           transform,
           childBounds: groupBounds(xfrm, transform),
           children: groupChildren,
-          target: item.target,
         });
         pushNodes(children(child), fill, groupChildren);
         break;
