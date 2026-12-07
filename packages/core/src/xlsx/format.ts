@@ -60,13 +60,13 @@ const comparisons: Readonly<Record<ComparisonOperator, (left: number, right: num
 const isComparisonOperator = (value: string | undefined): value is ComparisonOperator =>
   value !== undefined && Object.hasOwn(comparisons, value);
 
-type ScanContinuation = "continue" | "break";
-type ScanResult = {
-  readonly nextIndex: number;
-  readonly malformed?: ScanContinuation;
+type ScanResult = { readonly nextIndex: number };
+type QuotedLiteralScan = ScanResult & {
+  readonly literal: string;
+  readonly malformedAction?: "continue";
 };
-type QuotedLiteralScan = ScanResult & { readonly literal: string };
 type BracketDirectiveScan = ScanResult & {
+  readonly malformedAction?: "continue" | "break";
   readonly condition?: Condition;
   readonly color?: string;
   readonly literal?: string;
@@ -97,14 +97,14 @@ const scanQuotedLiteral = (format: string, start: number): QuotedLiteralScan => 
   }
   if (!closed) {
     parts.push(format.slice(literalStart, index));
-    return { literal: parts.join(""), nextIndex: index, malformed: "continue" };
+    return { literal: parts.join(""), nextIndex: index, malformedAction: "continue" };
   }
   return { literal: parts.join(""), nextIndex: index };
 };
 
 const scanBracketDirective = (format: string, start: number): BracketDirectiveScan => {
   const closing = format.indexOf("]", start + 1);
-  if (closing < 0) return { nextIndex: start, malformed: "break" };
+  if (closing < 0) return { nextIndex: start, malformedAction: "break" };
   const nextIndex = closing + 1;
   const directive = format.slice(start + 1, closing);
   const lower = directive.toLowerCase();
@@ -122,13 +122,13 @@ const scanBracketDirective = (format: string, start: number): BracketDirectiveSc
     const paletteIndex = colorNumber + 7;
     if (colorNumber >= 1 && colorNumber <= 56 && paletteIndex < defaultIndexedPalette.length)
       return { nextIndex, color: defaultIndexedPalette[paletteIndex] };
-    return { nextIndex, malformed: "continue" };
+    return { nextIndex, malformedAction: "continue" };
   }
   if (directive.startsWith("$")) {
     const currency = /^\$([^-]*)-/.exec(directive)?.[1] ?? "";
     return currency ? { nextIndex, literal: currency } : { nextIndex };
   }
-  return { nextIndex, malformed: "continue" };
+  return { nextIndex, malformedAction: "continue" };
 };
 
 const scanScientific = (format: string, start: number): ScientificScan | undefined => {
@@ -165,11 +165,6 @@ const tokenize = (format: string): readonly FormatSection[] => {
   const push = (kind: FormatToken["kind"], value: string): void => {
     section.tokens.push({ kind, value });
   };
-  const applyMalformedScan = (scan: ScanResult): boolean => {
-    if (!scan.malformed) return false;
-    section.valid = false;
-    return scan.malformed === "break";
-  };
   for (let index = 0; index < format.length;) {
     const character = format[index]!;
     if (character === ";") {
@@ -181,7 +176,7 @@ const tokenize = (format: string): readonly FormatSection[] => {
     if (character === '"') {
       const scanned = scanQuotedLiteral(format, index);
       push("literal", scanned.literal);
-      if (applyMalformedScan(scanned)) break;
+      if (scanned.malformedAction) section.valid = false;
       index = scanned.nextIndex;
       continue;
     }
@@ -205,7 +200,8 @@ const tokenize = (format: string): readonly FormatSection[] => {
     }
     if (character === "[") {
       const scanned = scanBracketDirective(format, index);
-      if (applyMalformedScan(scanned)) break;
+      if (scanned.malformedAction) section.valid = false;
+      if (scanned.malformedAction === "break") break;
       if (scanned.condition) section.condition ??= scanned.condition;
       if (scanned.color) section.color = scanned.color;
       if (scanned.literal) push("literal", scanned.literal);
