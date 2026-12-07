@@ -12,6 +12,12 @@ import { computeLayout, HEADER_WIDTH, layoutKey, visibleSpan } from "../layout";
 import { formatCellValue } from "../format";
 import { defaultCellStyle } from "../parse/styles";
 import { acquireContainerLease } from "../../common/lease";
+import {
+  boundedSpillWidth,
+  mergeCrossesFreeze,
+  scanSpillRange,
+  stickyColumnOffsets,
+} from "./worksheet-math";
 
 const MIN_COLUMN_WIDTH = 8;
 
@@ -178,11 +184,6 @@ export const renderWorksheet = (
     const stickyCellsByColumn = layout.columns.map((): HTMLElement[] => []);
     type BoundedSpill = { content: HTMLElement; from: number; to: number; inset: number };
     const boundedSpillsByColumn = layout.columns.map((): BoundedSpill[] => []);
-    const spillWidth = (from: number, to: number, inset: number): number => {
-      let width = -inset;
-      for (let index = from; index <= to; index++) width += widths[index]!;
-      return Math.max(0, width);
-    };
     const resizeColumn = (columnIndex: number, width: number): void => {
       const resizedWidth = Math.max(MIN_COLUMN_WIDTH, width);
       widths[columnIndex] = resizedWidth;
@@ -190,16 +191,14 @@ export const renderWorksheet = (
       resizeHandles[columnIndex]?.setAttribute("aria-valuenow", String(Math.round(resizedWidth)));
       table.style.width = `${headerWidth + widths.reduce((total, current) => total + current, 0)}px`;
       for (const spill of boundedSpillsByColumn[columnIndex]!) {
-        spill.content.style.maxWidth = `${spillWidth(spill.from, spill.to, spill.inset)}px`;
+        spill.content.style.maxWidth = `${boundedSpillWidth(widths, spill.from, spill.to, spill.inset)}px`;
       }
       if (layout.columns[columnIndex]!.stickyLeft === undefined) return;
-      let left = headerWidth;
-      for (let stickyIndex = 0; stickyIndex < layout.columns.length; stickyIndex++) {
-        if (layout.columns[stickyIndex]!.stickyLeft === undefined) break;
-        if (stickyIndex > columnIndex) {
-          for (const element of stickyCellsByColumn[stickyIndex]!) element.style.left = `${left}px`;
-        }
-        left += widths[stickyIndex]!;
+      const stickyOffsets = stickyColumnOffsets(layout.columns, widths, headerWidth);
+      for (let stickyIndex = columnIndex + 1; stickyIndex < layout.columns.length; stickyIndex++) {
+        const left = stickyOffsets[stickyIndex];
+        if (left === undefined) break;
+        for (const element of stickyCellsByColumn[stickyIndex]!) element.style.left = `${left}px`;
       }
     };
     if (showHeaders) {
@@ -350,18 +349,10 @@ export const renderWorksheet = (
           renderText(content, cell, value, formatted);
         }
         td.append(content);
-        const mergeCrossesFreeze =
-          merge !== undefined &&
-          ((merge.range.top < worksheet.frozen.rows &&
-            merge.range.bottom >= worksheet.frozen.rows) ||
-            (merge.range.left < worksheet.frozen.columns &&
-              merge.range.right >= worksheet.frozen.columns));
-        const rowSticky = !mergeCrossesFreeze
-          ? layout.rowAt.get(rowLayout.index)?.stickyTop
-          : undefined;
-        const columnSticky = !mergeCrossesFreeze
-          ? layout.columnAt.get(columnLayout.index)?.stickyLeft
-          : undefined;
+        const crossesFreeze =
+          merge !== undefined && mergeCrossesFreeze(merge.range, worksheet.frozen);
+        const rowSticky = !crossesFreeze ? rowLayout.stickyTop : undefined;
+        const columnSticky = !crossesFreeze ? columnLayout.stickyLeft : undefined;
         if (rowSticky !== undefined || columnSticky !== undefined) {
           td.style.position = "sticky";
           if (rowSticky !== undefined) td.style.top = `${rowSticky}px`;
@@ -379,26 +370,25 @@ export const renderWorksheet = (
           alignment === "left" &&
           !merge;
         if (canSpill) {
-          let spillTo = columnIndex;
-          let bounded = false;
-          while (spillTo + 1 < layout.columns.length) {
-            const nextColumn = layout.columns[spillTo + 1]!;
-            const nextKey = layoutKey(rowLayout.index, nextColumn.index);
-            if (
-              layout.covered.has(nextKey) ||
-              layout.mergeAt.has(nextKey) ||
-              hasValue(worksheetCells.get(nextKey)?.value ?? { type: "empty" })
-            ) {
-              bounded = true;
-              break;
-            }
-            spillTo += 1;
-          }
+          const spillRange = scanSpillRange(
+            columnIndex,
+            layout.columns.length,
+            (nextColumnIndex) => {
+              const nextColumn = layout.columns[nextColumnIndex]!;
+              const nextKey = layoutKey(rowLayout.index, nextColumn.index);
+              return (
+                layout.covered.has(nextKey) ||
+                layout.mergeAt.has(nextKey) ||
+                hasValue(worksheetCells.get(nextKey)?.value ?? { type: "empty" })
+              );
+            },
+          );
+          const spillTo = spillRange.to;
           if (spillTo > columnIndex) {
             td.classList.add("orim-xlsx-spill");
-            if (bounded) {
+            if (spillRange.bounded) {
               const inset = style.alignment.indent * 9;
-              content.style.maxWidth = `${spillWidth(columnIndex, spillTo, inset)}px`;
+              content.style.maxWidth = `${boundedSpillWidth(widths, columnIndex, spillTo, inset)}px`;
               content.style.minWidth = "0";
               content.style.overflowX = "hidden";
               const spill = { content, from: columnIndex, to: spillTo, inset };

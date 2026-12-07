@@ -307,6 +307,122 @@ describe("XLSX worksheet rendering", () => {
     rendered.destroy();
   }, 15000);
 
+  it("renders cells in row-major order", () => {
+    const worksheet = makeSheet({
+      rows: [0, 1].map((index) => ({
+        index,
+        hidden: false,
+        cells: [0, 1].map((column) => ({
+          column,
+          value: { type: "string" as const, value: `${index}:${column}` },
+          style,
+        })),
+      })),
+    });
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
+
+    expect(Array.from(container.querySelectorAll("tbody td"), (cell) => cell.textContent)).toEqual([
+      "0:0",
+      "0:1",
+      "1:0",
+      "1:1",
+    ]);
+    rendered.destroy();
+  });
+
+  it("updates a bounded spill when resizing any spanned column", () => {
+    const worksheet = makeSheet({
+      rows: [
+        {
+          index: 0,
+          hidden: false,
+          cells: [
+            { column: 0, value: { type: "string", value: "spill" }, style },
+            { column: 1, value: { type: "empty" }, style },
+            { column: 2, value: { type: "string", value: "stop" }, style },
+          ],
+        },
+      ],
+    });
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
+    const content = container.querySelector<HTMLElement>(".orim-xlsx-content")!;
+    const handles = container.querySelectorAll<HTMLElement>(".orim-xlsx-resize");
+
+    expect(content.style.maxWidth).toBe("144px");
+    handles[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(content.style.maxWidth).toBe("152px");
+    handles[1]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    expect(content.style.maxWidth).toBe("160px");
+    rendered.destroy();
+  });
+
+  it("keeps keyboard resize bounded at the minimum width", () => {
+    const worksheet = makeSheet({
+      rows: [
+        {
+          index: 0,
+          hidden: false,
+          cells: [{ column: 0, value: { type: "number", value: 1 }, style }],
+        },
+      ],
+    });
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
+    const handle = container.querySelector<HTMLElement>(".orim-xlsx-resize")!;
+
+    for (let index = 0; index < 20; index++) {
+      handle.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+    }
+
+    expect(handle.getAttribute("aria-valuenow")).toBe("8");
+    expect(container.querySelectorAll<HTMLTableColElement>("colgroup col")[1]!.style.width).toBe(
+      "8px",
+    );
+    rendered.destroy();
+  });
+
+  it("does not pin a merge that crosses a freeze boundary", () => {
+    const worksheet = makeSheet({
+      frozen: { rows: 1, columns: 0 },
+      rows: [
+        {
+          index: 0,
+          hidden: false,
+          cells: [{ column: 0, value: { type: "string", value: "merged" }, style }],
+        },
+        { index: 1, hidden: false, cells: [] },
+      ],
+      merges: [{ top: 0, left: 0, bottom: 1, right: 0 }],
+    });
+    const container = document.createElement("div");
+    const rendered = renderWorksheet(makeWorkbook(worksheet), 0, container);
+    const merged = container.querySelector<HTMLTableCellElement>("tbody td")!;
+
+    expect(merged.rowSpan).toBe(2);
+    expect(merged.style.position).toBe("");
+    expect(merged.style.top).toBe("");
+    rendered.destroy();
+  });
+
+  it("leaves no partial worksheet when rendering fails", () => {
+    const hostile = makeSheet({});
+    Object.defineProperty(hostile, "showHeaders", {
+      get() {
+        throw new Error("hostile worksheet");
+      },
+    });
+    const container = document.createElement("div");
+
+    expect(() => renderWorksheet(makeWorkbook(hostile), 0, container)).toThrow("hostile worksheet");
+    expect(container.childElementCount).toBe(0);
+
+    const rendered = renderWorksheet(makeWorkbook(makeSheet({})), 0, container);
+    expect(container.childElementCount).toBe(1);
+    rendered.destroy();
+  });
+
   it("keeps overlapping merges from occupying cells twice", () => {
     const worksheet = makeSheet({
       showHeaders: false,
