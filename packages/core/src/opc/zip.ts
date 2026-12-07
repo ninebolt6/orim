@@ -3,6 +3,8 @@ const MAX_ENTRY_SIZE = 64 * 1024 * 1024;
 const END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06054b50;
 const CENTRAL_DIRECTORY_SIGNATURE = 0x02014b50;
 const CENTRAL_DIRECTORY_DIGITAL_SIGNATURE = 0x05054b50;
+const ZIP64_END_OF_CENTRAL_DIRECTORY_SIGNATURE = 0x06064b50;
+const ZIP64_END_OF_CENTRAL_DIRECTORY_LOCATOR_SIGNATURE = 0x07064b50;
 const LOCAL_FILE_SIGNATURE = 0x04034b50;
 const END_OF_CENTRAL_DIRECTORY_LENGTH = 22;
 const CENTRAL_DIRECTORY_HEADER_LENGTH = 46;
@@ -57,6 +59,9 @@ const u16 = (view: DataView, offset: number): number => {
 const u32 = (view: DataView, offset: number): number => {
   return view.getUint32(offset, true);
 };
+
+const u64 = (view: DataView, offset: number): number =>
+  u32(view, offset) + u32(view, offset + 4) * 0x100000000;
 
 const crcTable = new Uint32Array(256);
 for (let value = 0; value < 256; value++) {
@@ -163,7 +168,30 @@ export const openZip = (input: ArrayBuffer | Uint8Array): ZipArchive => {
     throw new Error("Invalid ZIP: central directory is outside the archive.");
   }
   const directoryEnd = directoryOffset + directorySize;
-  if (directoryEnd !== end) throw new Error("Invalid ZIP central directory.");
+  const validZip64Tail = (): boolean => {
+    if (end - directoryEnd < 76) return false;
+    const locator = end - 20;
+    if (
+      u32(view, locator) !== ZIP64_END_OF_CENTRAL_DIRECTORY_LOCATOR_SIGNATURE ||
+      u32(view, locator + 4) !== 0 ||
+      u64(view, locator + 8) !== directoryEnd ||
+      u32(view, locator + 16) !== 1 ||
+      u32(view, directoryEnd) !== ZIP64_END_OF_CENTRAL_DIRECTORY_SIGNATURE
+    )
+      return false;
+    const recordLength = 12 + u64(view, directoryEnd + 4);
+    return (
+      recordLength >= 56 &&
+      directoryEnd + recordLength === locator &&
+      u32(view, directoryEnd + 16) === 0 &&
+      u32(view, directoryEnd + 20) === 0 &&
+      u64(view, directoryEnd + 24) === count &&
+      u64(view, directoryEnd + 32) === count &&
+      u64(view, directoryEnd + 40) === directorySize &&
+      u64(view, directoryEnd + 48) === directoryOffset
+    );
+  };
+  if (directoryEnd !== end && !validZip64Tail()) throw new Error("Invalid ZIP central directory.");
 
   const entries = new Map<string, CentralEntry>();
   const centralEntries: CentralEntry[] = [];

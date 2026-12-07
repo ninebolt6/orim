@@ -183,6 +183,36 @@ describe("ZIP reader", () => {
     expect(await openZip(output).text("file.txt")).toBe("content");
   });
 
+  it("accepts a consistent ZIP64 end record and locator tail", async () => {
+    const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
+    const eocd = findSignature(bytes, 0x06054b50);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const length = 76;
+    const output = new Uint8Array(bytes.byteLength + length);
+    output.set(bytes.subarray(0, eocd));
+    output.set(bytes.subarray(eocd), eocd + length);
+    const outputView = new DataView(output.buffer, output.byteOffset, output.byteLength);
+    const set64 = (offset: number, value: number): void => {
+      outputView.setUint32(offset, value, true);
+      outputView.setUint32(offset + 4, 0, true);
+    };
+    outputView.setUint32(eocd, 0x06064b50, true);
+    set64(eocd + 4, 44);
+    outputView.setUint16(eocd + 12, 45, true);
+    outputView.setUint16(eocd + 14, 45, true);
+    outputView.setUint32(eocd + 16, 0, true);
+    outputView.setUint32(eocd + 20, 0, true);
+    set64(eocd + 24, 1);
+    set64(eocd + 32, 1);
+    set64(eocd + 40, view.getUint32(eocd + 12, true));
+    set64(eocd + 48, view.getUint32(eocd + 16, true));
+    outputView.setUint32(eocd + 56, 0x07064b50, true);
+    outputView.setUint32(eocd + 60, 0, true);
+    set64(eocd + 64, eocd);
+    outputView.setUint32(eocd + 72, 1, true);
+    expect(await openZip(output).text("file.txt")).toBe("content");
+  });
+
   it("rejects trailing bytes inside the declared central directory", () => {
     const bytes = new Uint8Array(zipSync({ "file.txt": strToU8("content") }, { level: 0 }));
     const eocd = findSignature(bytes, 0x06054b50);
