@@ -67,6 +67,16 @@ describe("OPC relationships", () => {
     ).not.toThrow();
   });
 
+  it("checks deep part names without quadratic string work", () => {
+    const entries: Record<string, Uint8Array> = {};
+    for (let index = 0; index < 50; index++)
+      entries[`${"a/".repeat(4999)}a${index}`] = strToU8("part");
+    const bytes = zipSync(entries);
+    const started = performance.now();
+    openOpc(bytes);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   it("rejects malformed XML", async () => {
     const malformed = openOpc(zipSync({ "malformed.xml": strToU8("<root>") }));
     await expect(malformed.xml("malformed.xml")).rejects.toThrow("Invalid XML part");
