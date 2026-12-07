@@ -135,6 +135,153 @@ const applyStickyZIndex = (
   element.style.zIndex = String((isHeader ? 4 : 0) + (stickyTop ? 2 : 0) + (stickyLeft ? 1 : 0));
 };
 
+const createColumnHeader = (
+  document: Document,
+  column: { readonly index: number; readonly stickyLeft?: number },
+  columnIndex: number,
+  widths: readonly number[],
+  resizeColumn: (columnIndex: number, width: number) => void,
+): { readonly header: HTMLTableCellElement; readonly handle: HTMLDivElement } => {
+  const header = document.createElement("th");
+  header.className = "orim-xlsx-column-header";
+  header.scope = "col";
+  header.append(document.createTextNode(columnName(column.index)));
+  if (column.stickyLeft !== undefined) header.style.left = `${column.stickyLeft}px`;
+  applyStickyZIndex(header, true, true, column.stickyLeft !== undefined);
+  const handle = document.createElement("div");
+  handle.className = "orim-xlsx-resize";
+  handle.setAttribute("role", "separator");
+  handle.setAttribute("aria-orientation", "vertical");
+  handle.setAttribute("aria-label", `Resize column ${columnName(column.index)}`);
+  handle.tabIndex = 0;
+  handle.setAttribute(
+    "aria-valuemin",
+    String(Math.min(MIN_COLUMN_WIDTH, Math.round(widths[columnIndex]!))),
+  );
+  handle.setAttribute("aria-valuenow", String(Math.round(widths[columnIndex]!)));
+  handle.addEventListener("keydown", (event: KeyboardEvent) => {
+    if (event.key === "ArrowRight") resizeColumn(columnIndex, widths[columnIndex]! + 8);
+    else if (event.key === "ArrowLeft") resizeColumn(columnIndex, widths[columnIndex]! - 8);
+    else return;
+    event.preventDefault();
+  });
+  let activePointer: number | undefined;
+  let startX = 0;
+  let startWidth = 0;
+  handle.addEventListener("pointerdown", (event: PointerEvent) => {
+    event.preventDefault();
+    activePointer = event.pointerId;
+    startX = event.clientX;
+    startWidth = widths[columnIndex]!;
+    handle.setPointerCapture(event.pointerId);
+  });
+  handle.addEventListener("pointermove", (event: PointerEvent) => {
+    if (activePointer !== event.pointerId) return;
+    resizeColumn(columnIndex, Math.max(MIN_COLUMN_WIDTH, startWidth + event.clientX - startX));
+  });
+  const stopResizing = (event: PointerEvent): void => {
+    if (activePointer !== event.pointerId) return;
+    if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId);
+    activePointer = undefined;
+  };
+  handle.addEventListener("pointerup", stopResizing);
+  handle.addEventListener("pointercancel", stopResizing);
+  header.append(handle);
+  return { header, handle };
+};
+
+const createRowHeader = (
+  document: Document,
+  row: { readonly index: number; readonly stickyTop?: number },
+): HTMLTableCellElement => {
+  const header = document.createElement("th");
+  header.className = "orim-xlsx-row-header";
+  header.scope = "row";
+  header.append(document.createTextNode(String(row.index + 1)));
+  header.style.width = `${HEADER_WIDTH}px`;
+  header.style.position = "sticky";
+  header.style.left = "0";
+  if (row.stickyTop !== undefined) header.style.top = `${row.stickyTop}px`;
+  applyStickyZIndex(header, true, row.stickyTop !== undefined, true);
+  return header;
+};
+
+interface CellDomInput {
+  readonly cell: Cell | undefined;
+  readonly style: CellStyle;
+  readonly value: CellValue;
+  readonly merge?: { readonly rowSpan: number; readonly columnSpan: number };
+  readonly spanHeight: number;
+  readonly hyperlink: string | undefined;
+  readonly showGridLines: boolean;
+  readonly date1904: boolean;
+}
+
+const createCell = (
+  document: Document,
+  input: CellDomInput,
+): {
+  readonly td: HTMLTableCellElement;
+  readonly content: HTMLDivElement;
+  readonly alignment: ReturnType<typeof effectiveAlignment>;
+  readonly fill: string | undefined;
+} => {
+  const { cell, style, value, merge, spanHeight, hyperlink, showGridLines, date1904 } = input;
+  const alignment = effectiveAlignment(style, value);
+  const formatted = formatCellValue(value, style.numberFormat, date1904);
+  const td = document.createElement("td");
+  td.className = "orim-xlsx-cell";
+  if (merge) {
+    td.rowSpan = merge.rowSpan;
+    td.colSpan = merge.columnSpan;
+  }
+  const fill = validColor(style.fill);
+  if (fill) td.style.backgroundColor = fill;
+  if (showGridLines && !fill) td.classList.add("orim-xlsx-gridline");
+  if (style.border) {
+    setBorder(td, "top", style.border.top);
+    setBorder(td, "right", style.border.right);
+    setBorder(td, "bottom", style.border.bottom);
+    setBorder(td, "left", style.border.left);
+  }
+  fontStyle(td, style.font);
+  const renderedColor = validColor(formatted.color);
+  if (renderedColor) td.style.color = renderedColor;
+  td.style.textAlign = alignment;
+  td.style.verticalAlign = style.alignment.vertical ?? "bottom";
+  td.style.whiteSpace = style.alignment.wrap ? "pre-wrap" : "pre";
+  if (style.alignment.indent > 0) td.style.paddingLeft = `${style.alignment.indent * 9}px`;
+  const content = document.createElement("div");
+  content.className = "orim-xlsx-content";
+  content.style.height = `${spanHeight}pt`;
+  content.style.overflow = "visible clip";
+  if (hyperlink) {
+    const anchor = document.createElement("a");
+    anchor.href = hyperlink;
+    anchor.target = "_blank";
+    anchor.rel = "noopener noreferrer";
+    renderText(anchor, cell, value, formatted);
+    content.append(anchor);
+  } else {
+    renderText(content, cell, value, formatted);
+  }
+  td.append(content);
+  return { td, content, alignment, fill };
+};
+
+const createTruncationNote = (
+  document: Document,
+  rowCount: number,
+  columnCount: number,
+): HTMLDivElement => {
+  const note = document.createElement("div");
+  note.className = "orim-xlsx-note";
+  note.append(
+    document.createTextNode(`Showing the first ${rowCount} rows and ${columnCount} columns.`),
+  );
+  return note;
+};
+
 export const renderWorksheet = (
   workbook: XlsxWorkbook,
   sheetIndex: number,
@@ -212,59 +359,15 @@ export const renderWorksheet = (
       applyStickyZIndex(corner, true, true, true);
       row.append(corner);
       for (const [columnIndex, column] of layout.columns.entries()) {
-        const header = document.createElement("th");
-        header.className = "orim-xlsx-column-header";
-        header.scope = "col";
-        header.append(document.createTextNode(columnName(column.index)));
-        if (column.stickyLeft !== undefined) {
-          header.style.left = `${column.stickyLeft}px`;
-          stickyCellsByColumn[columnIndex]!.push(header);
-        }
-        applyStickyZIndex(header, true, true, column.stickyLeft !== undefined);
-        const handle = document.createElement("div");
-        handle.className = "orim-xlsx-resize";
-        handle.setAttribute("role", "separator");
-        handle.setAttribute("aria-orientation", "vertical");
-        handle.setAttribute("aria-label", `Resize column ${columnName(column.index)}`);
-        handle.tabIndex = 0;
-        handle.setAttribute(
-          "aria-valuemin",
-          String(Math.min(MIN_COLUMN_WIDTH, Math.round(widths[columnIndex]!))),
+        const { header, handle } = createColumnHeader(
+          document,
+          column,
+          columnIndex,
+          widths,
+          resizeColumn,
         );
-        handle.setAttribute("aria-valuenow", String(Math.round(widths[columnIndex]!)));
+        if (column.stickyLeft !== undefined) stickyCellsByColumn[columnIndex]!.push(header);
         resizeHandles[columnIndex] = handle;
-        handle.addEventListener("keydown", (event: KeyboardEvent) => {
-          if (event.key === "ArrowRight") resizeColumn(columnIndex, widths[columnIndex]! + 8);
-          else if (event.key === "ArrowLeft") resizeColumn(columnIndex, widths[columnIndex]! - 8);
-          else return;
-          event.preventDefault();
-        });
-        let activePointer: number | undefined;
-        let startX = 0;
-        let startWidth = 0;
-        handle.addEventListener("pointerdown", (event: PointerEvent) => {
-          event.preventDefault();
-          activePointer = event.pointerId;
-          startX = event.clientX;
-          startWidth = widths[columnIndex]!;
-          handle.setPointerCapture(event.pointerId);
-        });
-        handle.addEventListener("pointermove", (event: PointerEvent) => {
-          if (activePointer !== event.pointerId) return;
-          resizeColumn(
-            columnIndex,
-            Math.max(MIN_COLUMN_WIDTH, startWidth + event.clientX - startX),
-          );
-        });
-        const stopResizing = (event: PointerEvent): void => {
-          if (activePointer !== event.pointerId) return;
-          if (handle.hasPointerCapture(event.pointerId))
-            handle.releasePointerCapture(event.pointerId);
-          activePointer = undefined;
-        };
-        handle.addEventListener("pointerup", stopResizing);
-        handle.addEventListener("pointercancel", stopResizing);
-        header.append(handle);
         row.append(header);
       }
       head.append(row);
@@ -279,18 +382,7 @@ export const renderWorksheet = (
       rowElement.className = "orim-xlsx-row";
       rowElement.style.height = `${rowLayout.height}pt`;
       if (showHeaders) {
-        const header = document.createElement("th");
-        header.className = "orim-xlsx-row-header";
-        header.scope = "row";
-        header.append(document.createTextNode(String(rowLayout.index + 1)));
-        header.style.width = `${HEADER_WIDTH}px`;
-        header.style.position = "sticky";
-        header.style.left = "0";
-        if (rowLayout.stickyTop !== undefined) {
-          header.style.top = `${rowLayout.stickyTop}px`;
-        }
-        applyStickyZIndex(header, true, rowLayout.stickyTop !== undefined, true);
-        rowElement.append(header);
+        rowElement.append(createRowHeader(document, rowLayout));
       }
       for (let columnIndex = 0; columnIndex < layout.columns.length; columnIndex++) {
         const columnLayout = layout.columns[columnIndex]!;
@@ -304,51 +396,21 @@ export const renderWorksheet = (
         const columnStyle = columnLayout.style;
         const style = cell?.style ?? cellRow?.style ?? columnStyle ?? defaultCellStyle;
         const value = cell?.value ?? { type: "empty" as const };
-        const alignment = effectiveAlignment(style, value);
-        const formatted = formatCellValue(value, style.numberFormat, workbook.date1904);
-        const td = document.createElement("td");
-        td.className = "orim-xlsx-cell";
-        if (merge) {
-          td.rowSpan = merge.rowSpan;
-          td.colSpan = merge.columnSpan;
-        }
-        const fill = validColor(style.fill);
-        if (fill) td.style.backgroundColor = fill;
-        if (worksheet.showGridLines && !fill) td.classList.add("orim-xlsx-gridline");
-        if (style.border) {
-          setBorder(td, "top", style.border.top);
-          setBorder(td, "right", style.border.right);
-          setBorder(td, "bottom", style.border.bottom);
-          setBorder(td, "left", style.border.left);
-        }
-        fontStyle(td, style.font);
-        const renderedColor = validColor(formatted.color);
-        if (renderedColor) td.style.color = renderedColor;
-        td.style.textAlign = alignment;
-        td.style.verticalAlign = style.alignment.vertical ?? "bottom";
-        td.style.whiteSpace = style.alignment.wrap ? "pre-wrap" : "pre";
-        if (style.alignment.indent > 0) td.style.paddingLeft = `${style.alignment.indent * 9}px`;
-        const content = document.createElement("div");
-        content.className = "orim-xlsx-content";
         let spanHeight = rowLayout.height;
         if (merge) {
           const [from, to] = visibleSpan(layout.rows, merge.range.top, merge.range.bottom);
           spanHeight = rowHeightPrefix[to]! - rowHeightPrefix[from]!;
         }
-        content.style.height = `${spanHeight}pt`;
-        content.style.overflow = "visible clip";
-        const hyperlink = layout.hyperlinks.get(key);
-        if (hyperlink) {
-          const anchor = document.createElement("a");
-          anchor.href = hyperlink;
-          anchor.target = "_blank";
-          anchor.rel = "noopener noreferrer";
-          renderText(anchor, cell, value, formatted);
-          content.append(anchor);
-        } else {
-          renderText(content, cell, value, formatted);
-        }
-        td.append(content);
+        const { td, content, alignment, fill } = createCell(document, {
+          cell,
+          style,
+          value,
+          merge,
+          spanHeight,
+          hyperlink: layout.hyperlinks.get(key),
+          showGridLines: worksheet.showGridLines,
+          date1904: workbook.date1904,
+        });
         const crossesFreeze =
           merge !== undefined && mergeCrossesFreeze(merge.range, worksheet.frozen);
         const rowSticky = !crossesFreeze ? rowLayout.stickyTop : undefined;
@@ -405,14 +467,7 @@ export const renderWorksheet = (
     table.append(body);
     scroll.append(table);
     if (truncated) {
-      const note = document.createElement("div");
-      note.className = "orim-xlsx-note";
-      note.append(
-        document.createTextNode(
-          `Showing the first ${layout.rows.length} rows and ${layout.columns.length} columns.`,
-        ),
-      );
-      scroll.append(note);
+      scroll.append(createTruncationNote(document, layout.rows.length, layout.columns.length));
     }
     root.append(scroll);
     container.append(root);
