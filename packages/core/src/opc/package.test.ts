@@ -32,6 +32,51 @@ describe("OPC relationships", () => {
     expect(() => openOpc(duplicateNameZip())).toThrow("Invalid OPC duplicate part name: file.txt");
   });
 
+  it("rejects part names derived by appending segments", () => {
+    expect(() =>
+      openOpc(
+        zipSync({
+          word: strToU8("part"),
+          "word/document.xml": strToU8("<document/>"),
+        }),
+      ),
+    ).toThrow("Invalid OPC derived part name: word/document.xml");
+    expect(() =>
+      openOpc(
+        zipSync({
+          "word/document.xml": strToU8("<document/>"),
+          word: strToU8("part"),
+        }),
+      ),
+    ).toThrow("Invalid OPC derived part name: word/document.xml");
+    expect(() =>
+      openOpc(
+        zipSync({
+          WORD: strToU8("part"),
+          "word/document.xml": strToU8("<document/>"),
+        }),
+      ),
+    ).toThrow("Invalid OPC derived part name: word/document.xml");
+    expect(() =>
+      openOpc(
+        zipSync({
+          word: strToU8("part"),
+          "word-document.xml": strToU8("<document/>"),
+        }),
+      ),
+    ).not.toThrow();
+  });
+
+  it("checks deep part names without quadratic string work", () => {
+    const entries: Record<string, Uint8Array> = {};
+    for (let index = 0; index < 50; index++)
+      entries[`${"a/".repeat(4999)}a${index}`] = strToU8("part");
+    const bytes = zipSync(entries);
+    const started = performance.now();
+    openOpc(bytes);
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   it("rejects malformed XML", async () => {
     const malformed = openOpc(zipSync({ "malformed.xml": strToU8("<root>") }));
     await expect(malformed.xml("malformed.xml")).rejects.toThrow("Invalid XML part");
