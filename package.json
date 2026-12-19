@@ -21,7 +21,7 @@
     "@types/react-dom": "19.3.0",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "happy-dom": "21.0.4",
     "knip": "6.49.0",
     "playwright": "1.65.1",
