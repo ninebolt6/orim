@@ -24,7 +24,7 @@
     "fflate": "0.8.3",
     "happy-dom": "21.0.4",
     "knip": "6.49.0",
-    "playwright": "1.65.1",
+    "playwright": "1.66.0",
     "publint": "^0.3.25",
     "typescript": "7.0.2",
     "vite-plus": "1.8.0"
