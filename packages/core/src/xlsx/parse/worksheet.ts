@@ -152,23 +152,14 @@ const widthInPixels = (width: number): number => {
   return Math.trunc(((256 * bounded + Math.trunc(128 / 7)) / 256) * 7);
 };
 
-const rowFor = (
-  rows: Map<
-    number,
-    {
-      height?: number;
-      hidden: boolean;
-      style?: ReturnType<StyleTable["resolve"]>;
-      cells: Map<number, Cell>;
-    }
-  >,
-  index: number,
-): {
+type RowAccumulator = {
   height?: number;
   hidden: boolean;
   style?: ReturnType<StyleTable["resolve"]>;
   cells: Map<number, Cell>;
-} => {
+};
+
+const rowFor = (rows: Map<number, RowAccumulator>, index: number): RowAccumulator => {
   let row = rows.get(index);
   if (!row) {
     row = { hidden: false, cells: new Map() };
@@ -177,8 +168,9 @@ const rowFor = (
   return row;
 };
 
-export const parseWorksheet = (root: Element, context: WorksheetContext): Worksheet => {
-  const { name, state, date1904, shared, styles, relationships } = context;
+const sheetDefaults = (
+  root: Element,
+): Pick<Worksheet, "defaultColumnWidth" | "defaultRowHeight"> => {
   const sheetFormat = first(root, "sheetFormatPr");
   const rawDefaultColumn = Number(attr(sheetFormat, "defaultColWidth"));
   const baseColumn = Number(attr(sheetFormat, "baseColWidth"));
@@ -193,40 +185,58 @@ export const parseWorksheet = (root: Element, context: WorksheetContext): Worksh
     Number.isFinite(rawDefaultRow) && rawDefaultRow >= 0
       ? Math.min(maxRowHeight, rawDefaultRow)
       : 15;
-  const columnDefinitions = elements(first(root, "cols"), "col");
-  const columnsTruncated = columnDefinitions.length > MAX_CELLS;
-  const columns = columnDefinitions.slice(0, MAX_CELLS).flatMap((column) => {
-    const min = Number(attr(column, "min")) - 1;
-    const max = Number(attr(column, "max")) - 1;
-    if (
-      !Number.isInteger(min) ||
-      !Number.isInteger(max) ||
-      min < 0 ||
-      max < min ||
-      max >= maxColumns
-    )
-      return [];
-    const rawWidth = Number(attr(column, "width"));
-    const styleId = integerAttribute(column, "style");
-    return [
-      {
-        min,
-        max,
-        ...(Number.isFinite(rawWidth) && rawWidth >= 0 ? { width: widthInPixels(rawWidth) } : {}),
-        hidden: boolAttribute(column, "hidden", false),
-        ...(styleId !== undefined ? { style: styles.resolve(styleId) } : {}),
-      },
-    ];
-  });
-  const rows = new Map<
-    number,
-    {
-      height?: number;
-      hidden: boolean;
-      style?: ReturnType<StyleTable["resolve"]>;
-      cells: Map<number, Cell>;
-    }
-  >();
+  return { defaultColumnWidth, defaultRowHeight };
+};
+
+const parseColumns = (
+  root: Element,
+  styles: StyleTable,
+): { readonly columns: Worksheet["columns"]; readonly truncated: boolean } => {
+  const definitions = elements(first(root, "cols"), "col");
+  return {
+    truncated: definitions.length > MAX_CELLS,
+    columns: definitions.slice(0, MAX_CELLS).flatMap((column) => {
+      const min = Number(attr(column, "min")) - 1;
+      const max = Number(attr(column, "max")) - 1;
+      if (
+        !Number.isInteger(min) ||
+        !Number.isInteger(max) ||
+        min < 0 ||
+        max < min ||
+        max >= maxColumns
+      )
+        return [];
+      const rawWidth = Number(attr(column, "width"));
+      const styleId = integerAttribute(column, "style");
+      return [
+        {
+          min,
+          max,
+          ...(Number.isFinite(rawWidth) && rawWidth >= 0 ? { width: widthInPixels(rawWidth) } : {}),
+          hidden: boolAttribute(column, "hidden", false),
+          ...(styleId !== undefined ? { style: styles.resolve(styleId) } : {}),
+        },
+      ];
+    }),
+  };
+};
+
+const sheetRows = (rows: ReadonlyMap<number, RowAccumulator>): readonly SheetRow[] =>
+  Array.from(rows, ([index, row]): SheetRow => ({
+    index,
+    ...(row.height !== undefined ? { height: row.height } : {}),
+    hidden: row.hidden,
+    ...(row.style ? { style: row.style } : {}),
+    cells: Array.from(row.cells.values()).sort((left, right) => left.column - right.column),
+  })).sort((left, right) => left.index - right.index);
+
+const parseRows = (
+  root: Element,
+  shared: readonly SharedString[],
+  date1904: boolean,
+  styles: StyleTable,
+): readonly SheetRow[] => {
+  const rows = new Map<number, RowAccumulator>();
   let previousRow = -1;
   for (const rowElement of elements(first(root, "sheetData"), "row")) {
     const rowReference = integerAttribute(rowElement, "r");
@@ -263,56 +273,74 @@ export const parseWorksheet = (root: Element, context: WorksheetContext): Worksh
       targetRow.cells.set(column, cell);
     }
   }
-  const hyperlinkDefinitions = elements(first(root, "hyperlinks"), "hyperlink");
-  const hyperlinksTruncated = hyperlinkDefinitions.length > MAX_CELLS;
+  return sheetRows(rows);
+};
+
+const parseHyperlinks = (
+  root: Element,
+  relationships: ReadonlyMap<string, Relationship>,
+): { readonly hyperlinks: readonly Hyperlink[]; readonly truncated: boolean } => {
+  const definitions = elements(first(root, "hyperlinks"), "hyperlink");
   const hyperlinks: Hyperlink[] = [];
-  for (const link of hyperlinkDefinitions.slice(0, MAX_CELLS)) {
+  for (const link of definitions.slice(0, MAX_CELLS)) {
     const range = parseRange(attr(link, "ref") ?? "");
     const relId = relationshipId(link);
     const rel = relId ? relationships.get(relId) : undefined;
     const href = rel?.external ? safeHref(rel.target) : undefined;
     if (range && href && rel?.type.endsWith("/hyperlink")) hyperlinks.push({ range, href });
   }
+  return { hyperlinks, truncated: definitions.length > MAX_CELLS };
+};
+
+const frozenSplit = (pane: Element | undefined, name: string, maximum: number): number => {
+  const value = Number(attr(pane, name));
+  return Number.isFinite(value) ? Math.min(maximum, Math.max(0, Math.trunc(value))) : 0;
+};
+
+const parseFrozen = (root: Element): Worksheet["frozen"] => {
   const sheetView = elements(first(root, "sheetViews"), "sheetView")[0];
   const pane = first(sheetView, "pane");
   const frozenState = attr(pane, "state");
   const frozen = frozenState === "frozen" || frozenState === "frozenSplit";
-  const frozenRows =
-    frozen && Number.isFinite(Number(attr(pane, "ySplit")))
-      ? Math.min(MAX_ROWS, Math.max(0, Math.trunc(Number(attr(pane, "ySplit")))))
-      : 0;
-  const frozenColumns =
-    frozen && Number.isFinite(Number(attr(pane, "xSplit")))
-      ? Math.min(MAX_COLUMNS, Math.max(0, Math.trunc(Number(attr(pane, "xSplit")))))
-      : 0;
-  const mergeDefinitions = elements(first(root, "mergeCells"), "mergeCell");
-  const mergesTruncated = mergeDefinitions.length > MAX_CELLS;
-  const merges = mergeDefinitions.slice(0, MAX_CELLS).flatMap((merge) => {
-    const range = parseRange(attr(merge, "ref") ?? "");
-    return range ? [range] : [];
-  });
+  return {
+    rows: frozen ? frozenSplit(pane, "ySplit", MAX_ROWS) : 0,
+    columns: frozen ? frozenSplit(pane, "xSplit", MAX_COLUMNS) : 0,
+  };
+};
+
+const parseMerges = (
+  root: Element,
+): { readonly merges: Worksheet["merges"]; readonly truncated: boolean } => {
+  const definitions = elements(first(root, "mergeCells"), "mergeCell");
+  return {
+    truncated: definitions.length > MAX_CELLS,
+    merges: definitions.slice(0, MAX_CELLS).flatMap((merge) => {
+      const range = parseRange(attr(merge, "ref") ?? "");
+      return range ? [range] : [];
+    }),
+  };
+};
+
+export const parseWorksheet = (root: Element, context: WorksheetContext): Worksheet => {
+  const { name, state, date1904, shared, styles, relationships } = context;
+  const defaults = sheetDefaults(root);
+  const columns = parseColumns(root, styles);
+  const rows = parseRows(root, shared, date1904, styles);
+  const hyperlinks = parseHyperlinks(root, relationships);
+  const merges = parseMerges(root);
+  const sheetView = elements(first(root, "sheetViews"), "sheetView")[0];
   return {
     name,
     state,
-    rows: Array.from(rows, ([index, row]): SheetRow => ({
-      index,
-      ...(row.height !== undefined ? { height: row.height } : {}),
-      hidden: row.hidden,
-      ...(row.style ? { style: row.style } : {}),
-      cells: Array.from(row.cells.values()).sort((left, right) => left.column - right.column),
-    })).sort((left, right) => left.index - right.index),
-    columns,
-    merges,
-    hyperlinks,
-    defaultColumnWidth,
-    defaultRowHeight,
-    frozen: {
-      rows: Number.isInteger(frozenRows) && frozenRows > 0 ? frozenRows : 0,
-      columns: Number.isInteger(frozenColumns) && frozenColumns > 0 ? frozenColumns : 0,
-    },
+    rows,
+    columns: columns.columns,
+    merges: merges.merges,
+    hyperlinks: hyperlinks.hyperlinks,
+    ...defaults,
+    frozen: parseFrozen(root),
     showGridLines: boolAttribute(sheetView, "showGridLines", true),
     showHeaders: boolAttribute(sheetView, "showRowColHeaders", true),
-    ...(columnsTruncated || hyperlinksTruncated || mergesTruncated ? { truncated: true } : {}),
+    ...(columns.truncated || hyperlinks.truncated || merges.truncated ? { truncated: true } : {}),
   };
 };
 
