@@ -13,7 +13,7 @@ const assets = (directory) =>
 
 const gzip = (content) => gzipSync(content).byteLength;
 
-const measureConsumer = async (name, entry, exports) => {
+const buildConsumer = async (name, entry, exports, codeSplitting) => {
   const entryId = resolve(`virtual:orim-${name}`);
   const virtualEntryId = `\0${entryId}`;
   const coreEntry = resolve(entry);
@@ -33,19 +33,43 @@ const measureConsumer = async (name, entry, exports) => {
       minify: true,
       target: "es2022",
       lib: { entry: entryId, formats: ["es"], fileName: "bundle" },
-      rollupOptions: { output: { codeSplitting: false } },
+      rollupOptions: { output: { codeSplitting } },
     },
   });
   const outputs = Array.isArray(result) ? result.flatMap((item) => item.output) : result.output;
-  const chunks = outputs.filter((item) => item.type === "chunk");
-  if (chunks.length !== 1) throw new Error(`Expected one ${name} consumer bundle.`);
-  const minified = minifySync(`${name.toLowerCase()}-consumer.js`, chunks[0].code, {
+  return outputs.filter((item) => item.type === "chunk");
+};
+
+const chunkSize = (name, chunk) => {
+  const minified = minifySync(`${name.toLowerCase()}-consumer.js`, chunk.code, {
     module: true,
     compress: true,
     mangle: true,
   });
   if (minified.errors.length) throw minified.errors[0];
   return gzip(minified.code);
+};
+
+const measureConsumer = async (name, entry, exports) => {
+  const chunks = await buildConsumer(name, entry, exports, false);
+  if (chunks.length !== 1) throw new Error(`Expected one ${name} consumer bundle.`);
+  return chunkSize(name, chunks[0]);
+};
+
+const measureInitialConsumer = async (name, entry, exports) => {
+  const chunks = await buildConsumer(name, entry, exports, true);
+  const entryChunk = chunks.find((chunk) => chunk.isEntry);
+  if (!entryChunk) throw new Error(`Expected a ${name} consumer entry chunk.`);
+  const sizes = new Map(chunks.map((chunk) => [chunk.fileName, chunkSize(name, chunk)]));
+  const byFileName = new Map(chunks.map((chunk) => [chunk.fileName, chunk]));
+  const initialFiles = new Set();
+  const addWithStaticImports = (fileName) => {
+    if (initialFiles.has(fileName)) return;
+    initialFiles.add(fileName);
+    for (const imported of byFileName.get(fileName)?.imports ?? []) addWithStaticImports(imported);
+  };
+  addWithStaticImports(entryChunk.fileName);
+  return [...initialFiles].reduce((sum, fileName) => sum + (sizes.get(fileName) ?? 0), 0);
 };
 
 const measure = async (allowMissing) => {
@@ -72,10 +96,10 @@ const measure = async (allowMissing) => {
     );
   }
 
-  const addConsumer = async (name, entry, exports) => {
+  const addConsumer = async (name, entry, exports, measureChunk = measureConsumer) => {
     if (allowMissing && !existsSync(resolve(entry))) return;
     try {
-      add(name, await measureConsumer(name, entry, exports));
+      add(name, await measureChunk(name, entry, exports));
     } catch (error) {
       const missingExports =
         Array.isArray(error?.errors) &&
@@ -84,6 +108,12 @@ const measure = async (allowMissing) => {
       if (!allowMissing || !missingExports) throw error;
     }
   };
+  await addConsumer(
+    "parseOffice initial bundle",
+    "packages/core/dist/index.js",
+    ["parseOffice"],
+    measureInitialConsumer,
+  );
   await addConsumer("DOCX consumer bundle", "packages/core/dist/docx/index.js", [
     "parseDocx",
     "renderDocument",
