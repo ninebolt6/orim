@@ -8,6 +8,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -64,7 +65,7 @@ const revision = execFileSync("git", ["rev-parse", "--verify", `${baseRef}^{comm
 }).trim();
 const baseSuffix = /^[0-9a-f]{7,40}$/i.test(baseRef) ? "" : ` (${baseRef})`;
 
-const workspace = mkdtempSync(join(root, ".size-diff-"));
+const workspace = mkdtempSync(join(tmpdir(), "orim-size-diff-"));
 try {
   const current = measure(root, join(workspace, "current.json"), true);
   if (current.length === 0)

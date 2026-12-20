@@ -49,11 +49,27 @@ const runTask = async ({ name, commands }) => {
 
 const tasks = [
   {
-    name: "validation",
+    name: "lint",
     commands: [
       ["pnpm", ["exec", "vp", "check"]],
-      ["pnpm", ["run", "typecheck"]],
       ["pnpm", ["run", "dead-code"]],
+    ],
+  },
+  {
+    name: "types-core",
+    commands: [["pnpm", ["exec", "tsc", "--noEmit", "-p", "packages/core/tsconfig.json"]]],
+  },
+  {
+    name: "types-react",
+    commands: [["pnpm", ["exec", "tsc", "--noEmit", "-p", "packages/react/tsconfig.json"]]],
+  },
+  {
+    name: "types-demo",
+    commands: [["pnpm", ["exec", "tsc", "--noEmit", "-p", "apps/demo/tsconfig.json"]]],
+  },
+  {
+    name: "bundle",
+    commands: [
       ["pnpm", ["run", "build"]],
       ["pnpm", ["run", "size:diff", baseRef, "--report", "bundle-size-report.md"]],
     ],
