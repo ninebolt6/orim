@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "ci:chromium": "node scripts/ensure-chromium.mjs",
     "ci:parallel": "node scripts/ci-parallel.mjs",
     "build": "vp run -r build",
     "dead-code": "knip --no-progress",

@@ -65,7 +65,8 @@ const tasks = [
   {
     name: "browser",
     commands: [
-      ["pnpm", ["exec", "playwright", "install", "--with-deps", "--only-shell", "chromium"]],
+      ["pnpm", ["exec", "playwright", "install", "--only-shell", "chromium"]],
+      ["pnpm", ["run", "ci:chromium"]],
       ["pnpm", ["exec", "vp", "test", "--project", "*browser*"]],
     ],
   },
