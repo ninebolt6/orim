@@ -13,8 +13,52 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  static:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: "24"
+          cache: true
+          run-install: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec vp check
+      - run: pnpm run typecheck
+      - run: pnpm run dead-code
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        project: [unit, browser]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: voidzero-dev/setup-vp@12ac3887d08942687c0a9b09c59b320aacd7bf11 # v1.22.1
+        with:
+          node-version: "24"
+          cache: true
+          run-install: false
+      - run: pnpm install --frozen-lockfile
+      - name: Read Playwright version
+        if: matrix.project == 'browser'
+        id: playwright-version
+        run: node -e "console.log('version=' + require('playwright/package.json').version)" >> "$GITHUB_OUTPUT"
+      - if: matrix.project == 'browser'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright-version.outputs.version }}-chromium-headless-shell
+      - if: matrix.project == 'browser'
+        run: pnpm exec playwright install --only-shell chromium
+      - if: matrix.project == 'browser'
+        run: pnpm run ci:chromium
+      - run: pnpm exec vp test --project ${{ matrix.project }}
+
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      report: ${{ steps.bundle-report.outputs.report }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,25 +69,40 @@ jobs:
           cache: true
           run-install: false
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium
-      - run: pnpm exec vp check
-      - run: pnpm run typecheck
-      - run: pnpm run dead-code
-      - run: pnpm exec vp test
       - run: pnpm run build
       - run: pnpm run size:diff ${{ github.event.pull_request.base.sha || github.event.before }} --report bundle-size-report.md
-      - run: pnpm --filter @orim/demo build
-      - name: Upload bundle size report
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: bundle-size-report
-          path: bundle-size-report.md
-          retention-days: 1
+      - name: Read bundle size report
+        id: bundle-report
+        run: |
+          {
+            echo "report<<BUNDLE_SIZE_REPORT"
+            cat bundle-size-report.md
+            echo BUNDLE_SIZE_REPORT
+          } >> "$GITHUB_OUTPUT"
+
+  check:
+    runs-on: ubuntu-slim
+    needs: [static, test, build]
+    if: always()
+    steps:
+      - name: Verify required jobs
+        env:
+          STATIC_RESULT: ${{ needs.static.result }}
+          TEST_RESULT: ${{ needs.test.result }}
+          BUILD_RESULT: ${{ needs.build.result }}
+        run: |
+          echo "static: $STATIC_RESULT"
+          echo "test: $TEST_RESULT"
+          echo "build: $BUILD_RESULT"
+          if [[ "$STATIC_RESULT" != "success" || "$TEST_RESULT" != "success" || "$BUILD_RESULT" != "success" ]]; then
+            exit 1
+          fi
 
   comment-size:
-    needs: check
+    needs: build
     if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
     permissions:
       pull-requests: write
     uses: ./.github/workflows/bundle-size-comment.yml
+    with:
+      report: ${{ needs.build.outputs.report }}

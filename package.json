@@ -6,6 +6,7 @@
   "license": "MIT",
   "type": "module",
   "scripts": {
+    "ci:chromium": "node scripts/ensure-chromium.mjs",
     "build": "vp run -r build",
     "dead-code": "knip --no-progress",
     "typecheck": "pnpm exec tsc --noEmit -p packages/core/tsconfig.json && pnpm exec tsc --noEmit -p packages/react/tsconfig.json && pnpm exec tsc --noEmit -p apps/demo/tsconfig.json",

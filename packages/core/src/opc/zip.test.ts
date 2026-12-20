@@ -2,6 +2,22 @@ import { describe, expect, it } from "vite-plus/test";
 import { strToU8, zipSync } from "fflate";
 import { openZip } from "./zip";
 
+const LARGE_ZIP_ENTRY_SIZE = 64 * 1024 * 1024;
+
+let budgetArchiveBytes: Uint8Array | undefined;
+
+const budgetArchive = (): Uint8Array => {
+  if (!budgetArchiveBytes) {
+    const content = new Uint8Array(LARGE_ZIP_ENTRY_SIZE);
+    const one = new Uint8Array([1]);
+    budgetArchiveBytes = zipSync(
+      { a: content, b: content, c: content, d: content, e: one, s: one, t: one },
+      { level: 1 },
+    );
+  }
+  return budgetArchiveBytes;
+};
+
 describe("ZIP reader", () => {
   it("explains legacy or encrypted Office containers for byte views and buffers", () => {
     const signature = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]);
@@ -57,14 +73,10 @@ describe("ZIP reader", () => {
   });
 
   it("bounds cumulative decompression across reads", async () => {
-    const content = new Uint8Array(64 * 1024 * 1024);
-    const bytes = zipSync(
-      { a: content, b: content, c: content, d: content, e: new Uint8Array([1]) },
-      { level: 1 },
-    );
+    const bytes = budgetArchive();
     const archive = openZip(bytes);
     for (const path of ["a", "b", "c", "d"])
-      expect((await archive.read(path)).length).toBe(content.length);
+      expect((await archive.read(path)).length).toBe(LARGE_ZIP_ENTRY_SIZE);
     await expect(archive.read("e")).rejects.toThrow(
       "ZIP entry exceeds the decompressed size limit: e",
     );
@@ -72,9 +84,8 @@ describe("ZIP reader", () => {
   }, 30000);
 
   it("keeps the remaining budget after rejecting an oversized read", async () => {
-    const content = new Uint8Array(64 * 1024 * 1024);
+    const bytes = budgetArchive();
     const one = new Uint8Array([1]);
-    const bytes = zipSync({ a: content, b: content, c: content, d: content, s: one, t: one });
     const archive = openZip(bytes);
     for (const path of ["s", "b", "c", "d"]) await archive.read(path);
     await expect(archive.read("a")).rejects.toThrow(
