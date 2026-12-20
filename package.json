@@ -24,7 +24,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "fflate": "0.8.4",
     "happy-dom": "21.0.4",
-    "knip": "6.49.0",
+    "knip": "6.55.0",
     "playwright": "1.66.0",
     "publint": "^0.3.25",
     "typescript": "7.0.2",
