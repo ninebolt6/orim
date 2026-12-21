@@ -211,7 +211,6 @@ describe("PPTX package parsing", () => {
                 {
                   id: 4,
                   xfrm: [0, 0, EMU * 100, EMU * 100],
-                  nonVisual: "",
                   body: '<a:p><a:r><a:rPr><a:hlinkClick r:id="rSafe"/></a:rPr><a:t>safe</a:t></a:r><a:r><a:rPr><a:hlinkClick r:id="rBad"/></a:rPr><a:t>bad</a:t></a:r><a:r><a:rPr><a:hlinkClick r:id="rSlide"/></a:rPr><a:t>next</a:t></a:r><a:fld id="{1}" type="slidenum"><a:t>‹#›</a:t></a:fld></a:p>',
                 },
               )}</p:grpSp>` +
