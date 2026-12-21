@@ -12,7 +12,6 @@ export default defineConfig({
     inputOptions: {
       external: (id) =>
         id === "react" ||
-        id === "react-dom" ||
         id === "react/jsx-runtime" ||
         id === "@orim/core" ||
         id.startsWith("@orim/core/"),
