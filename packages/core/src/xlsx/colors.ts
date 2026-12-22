@@ -4,7 +4,6 @@ import { themeColorScheme } from "../drawingml/theme";
 
 // The pure annotation lets DOCX and PPTX consumers tree-shake this XLSX-only palette.
 export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.freeze([
-  // 0-7
   "#000000",
   "#ffffff",
   "#ff0000",
@@ -13,7 +12,6 @@ export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.fre
   "#ffff00",
   "#ff00ff",
   "#00ffff",
-  // 8-15
   "#000000",
   "#ffffff",
   "#ff0000",
@@ -22,7 +20,6 @@ export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.fre
   "#ffff00",
   "#ff00ff",
   "#00ffff",
-  // 16-23
   "#800000",
   "#008000",
   "#000080",
@@ -31,7 +28,6 @@ export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.fre
   "#008080",
   "#c0c0c0",
   "#808080",
-  // 24-31
   "#9999ff",
   "#993366",
   "#ffffcc",
@@ -40,7 +36,6 @@ export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.fre
   "#ff8080",
   "#0066cc",
   "#ccccff",
-  // 32-39
   "#000080",
   "#ff00ff",
   "#ffff00",
@@ -49,7 +44,6 @@ export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.fre
   "#800000",
   "#008080",
   "#0000ff",
-  // 40-47
   "#00ccff",
   "#ccffff",
   "#ccffcc",
@@ -58,7 +52,6 @@ export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.fre
   "#ff99cc",
   "#cc99ff",
   "#ffcc99",
-  // 48-55
   "#3366ff",
   "#33cccc",
   "#99cc00",
@@ -67,7 +60,6 @@ export const defaultIndexedPalette: readonly string[] = /*#__PURE__*/ Object.fre
   "#ff6600",
   "#666699",
   "#969696",
-  // 56-63
   "#003366",
   "#339966",
   "#003300",
