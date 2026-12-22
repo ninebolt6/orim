@@ -63,12 +63,10 @@ export const shape = (options: {
   readonly xfrm?: readonly [number, number, number, number];
   readonly properties?: string;
   readonly body?: string;
-  readonly style?: string;
-  readonly nonVisual?: string;
 }): string =>
-  `<p:sp><p:nvSpPr><p:cNvPr id="${options.id}" name="${options.name ?? `Shape ${options.id}`}"${options.nonVisual ?? ""}/><p:cNvSpPr/><p:nvPr>${options.placeholder ?? ""}</p:nvPr></p:nvSpPr>` +
+  `<p:sp><p:nvSpPr><p:cNvPr id="${options.id}" name="${options.name ?? `Shape ${options.id}`}"/><p:cNvSpPr/><p:nvPr>${options.placeholder ?? ""}</p:nvPr></p:nvSpPr>` +
   `<p:spPr>${options.xfrm ? `<a:xfrm><a:off x="${options.xfrm[0]}" y="${options.xfrm[1]}"/><a:ext cx="${options.xfrm[2]}" cy="${options.xfrm[3]}"/></a:xfrm>` : ""}${options.properties ?? ""}</p:spPr>` +
-  `${options.style ?? ""}${options.body === undefined ? "" : `<p:txBody><a:bodyPr/><a:lstStyle/>${options.body}</p:txBody>`}</p:sp>`;
+  `${options.body === undefined ? "" : `<p:txBody><a:bodyPr/><a:lstStyle/>${options.body}</p:txBody>`}</p:sp>`;
 
 const relsPath = (path: string): string => {
   const parts = path.split("/");

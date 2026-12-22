@@ -8,7 +8,6 @@ export interface BuildDocxOptions {
   numbering?: string;
   numberingPath?: string;
   header?: string;
-  headerPath?: string;
   comments?: string;
   commentsPath?: string;
   commentsExtended?: string;
@@ -29,7 +28,7 @@ export const buildDocx = (options: BuildDocxOptions): Uint8Array => {
   };
   const stylesPath = options.stylesPath ?? "word/styles.xml";
   const numberingPath = options.numberingPath ?? "word/numbering.xml";
-  const headerPath = options.headerPath ?? "word/header1.xml";
+  const headerPath = "word/header1.xml";
   const commentsPath = options.commentsPath ?? "word/comments.xml";
   const commentsExtendedPath = options.commentsExtendedPath ?? "word/commentsExtended.xml";
   const themePath = options.themePath ?? "word/theme/theme1.xml";
