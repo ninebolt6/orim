@@ -34,9 +34,9 @@ const parsed = await parseOffice(file);
 if (parsed.kind === "docx") console.log(parsed.document.sections.length);
 ```
 
-Word document/template, Excel workbook/template and PowerPoint presentation/template/slideshow main parts are supported, including macro-enabled variants; embedded macros are never executed. Strict OOXML is supported for spreadsheets. Strict Word and PowerPoint packages and unsupported main-part content types fail with explicit errors. Format-specific `parseDocx`, `parseXlsx` and `parsePptx` remain available when the format is already known; import them from `@orim/core/docx`, `@orim/core/xlsx` and `@orim/core/pptx` respectively.
+Word document/template, Excel workbook/template and PowerPoint presentation/template/slideshow main parts are supported, including macro-enabled variants; embedded macros are never executed. Strict OOXML is supported for spreadsheets. Strict Word and PowerPoint packages and unsupported main-part content types fail with explicit errors. Format-specific `parseDocx`, `parseXlsx` and `parsePptx` remain available when the format is already known.
 
-## Module layout and migration
+## Module layout
 
 The `@orim/core` root is intentionally small: it exports `parseOffice`, `ParsedOffice` and `OfficeSource`. Format-specific parsing, rendering and model types live in subpath modules that act as namespaces:
 
@@ -57,7 +57,11 @@ const openDocument = async (file: Blob): Promise<docx.DocxDocument | xlsx.XlsxWo
 };
 ```
 
-The previous flat root imports move as follows:
+`renderWorksheet(workbook, sheetIndex, container)` is the advanced XLSX API for rendering one worksheet without workbook tab chrome; its handle exposes the same index as `sheetIndex`. Use `renderXlsx`/`renderWorkbook` for the normal workbook UI.
+
+`@orim/react` re-exports only the model types used by its component props (`DocxDocument`, `XlsxWorkbook`, `PptxPresentation` and `ChangesMode`). Import advanced core types from their format subpaths.
+
+### Migrating from the flat root imports
 
 ```ts
 // Before
@@ -69,9 +73,7 @@ import { parseDocx, renderDocument, type RenderDocxOptions } from "@orim/core/do
 import { parseXlsx, renderWorksheet, type XlsxWorkbook } from "@orim/core/xlsx";
 ```
 
-`RenderOptions` is now `RenderDocxOptions`, matching `RenderXlsxOptions` and `RenderPptxOptions`. `renderWorksheet(workbook, sheetIndex, container)` is the supported advanced XLSX API for rendering one worksheet without workbook tab chrome; its handle exposes the same index as `sheetIndex`. Use `renderXlsx`/`renderWorkbook` for the normal workbook UI. Internal utilities such as `COMMENT_LANE_WIDTH_PT`, `columnName` and `formatCellValue` are no longer public.
-
-`@orim/react` re-exports only the model types used by its component props (`DocxDocument`, `XlsxWorkbook`, `PptxPresentation` and `ChangesMode`). Advanced core types should be imported from their format subpaths:
+`RenderOptions` is now `RenderDocxOptions`, matching `RenderXlsxOptions` and `RenderPptxOptions`. Internal utilities such as `COMMENT_LANE_WIDTH_PT`, `columnName` and `formatCellValue` are no longer public. React types beyond the re-exported model types move to their format subpaths:
 
 ```tsx
 // Before
@@ -82,9 +84,7 @@ import type { DocxDocument } from "@orim/react";
 import type { RenderedDocument } from "@orim/core/docx";
 ```
 
-React parsing and model flow are unchanged: parse at the application boundary and pass the parsed model to `DocxViewer`, `XlsxViewer` or `PptxViewer`.
-
-XLSX selection uses `sheetIndex` everywhere. It is a zero-based index into the parsed `workbook.sheets` array, so hidden worksheets count even though workbook viewers never render them as targets. For example, with visible `Summary`, hidden `Hidden`, then visible `Data`, the `Data` sheet is `sheetIndex` 2, not visible-position 1.
+XLSX sheet selection was renamed from `sheet` to `sheetIndex` everywhere:
 
 ```ts
 // Before: core
@@ -106,8 +106,6 @@ rendered.update({ sheetIndex: 2 });
 // After: uncontrolled initial selection
 <XlsxViewer workbook={workbook} defaultSheetIndex={2} />
 ```
-
-Explicit hidden, fractional or out-of-range indexes throw `RangeError`. When no explicit index is given, the viewer selects the workbook's active sheet if it is visible, otherwise the first visible sheet; if none are visible it shows an empty notice. In React, pass controlled `sheetIndex` or uncontrolled `defaultSheetIndex`, never both. Controlled tab/keyboard interaction calls `onSheetChange` without changing the visible sheet until the parent updates `sheetIndex`; uncontrolled interaction changes the viewer immediately. `defaultSheetIndex` is evaluated when each workbook object is first shown, and changing it does not move the current workbook's selection. The vanilla core API is imperative rather than controlled/uncontrolled: `update({ sheetIndex })` is an explicit programmatic selection.
 
 ## DOCX (vanilla)
 
@@ -158,54 +156,22 @@ const teardown = () => {
 };
 ```
 
-The handle stays alive while viewing; use `rendered.update({ changes: "final" })` to change revision display. By default, `zoom: "fit-width"` scales each page down when it is wider than its container, which is useful in narrow embedded panels. Pass a positive number such as `zoom: 1.25` for a fixed scale instead (`1` is natural size). It is mount-time-only (recreate the renderer to change it), and in flex layouts the host must be width-constrained with `min-width: 0` so the unscaled page cannot stretch the flex item before measurement. Call `teardown()` when your app removes the viewer (route change/unmount); it covers both a pending render and a mounted handle, and resetting the controller makes it reusable.
+Use `rendered.update({ changes: "final" })` to change revision display on the mounted handle. By default, `zoom: "fit-width"` scales each page down when it is wider than its container, which is useful in narrow embedded panels. Pass a positive number such as `zoom: 1.25` for a fixed scale instead (`1` is natural size). In flex layouts the host must be width-constrained with `min-width: 0` so the unscaled page cannot stretch the flex item before measurement. Call `teardown()` when your app removes the viewer (route change/unmount); it covers both a pending render and a mounted handle, and resetting the controller makes it reusable.
 
 ## XLSX (vanilla)
 
-This is a separate page/example with its own controls.
-
-```html
-<input id="file" type="file" accept=".xlsx" aria-label="Open XLSX" />
-<p id="error" role="alert"></p>
-<div id="viewer"></div>
-```
+The wiring matches the DOCX example above, with `accept=".xlsx"` on the file input and the format-specific imports and render call swapped in:
 
 ```ts
 import { renderXlsx } from "@orim/core/xlsx";
 import type { RenderedWorkbook } from "@orim/core/xlsx";
 import "@orim/core/xlsx.css";
 
-const input = document.querySelector<HTMLInputElement>("#file")!;
-const container = document.querySelector<HTMLElement>("#viewer")!;
-const error = document.querySelector<HTMLElement>("#error")!;
-let controller = new AbortController();
-let rendered: RenderedWorkbook | undefined;
-
-input.addEventListener("change", async () => {
-  const file = input.files?.[0];
-  input.value = "";
-  if (!file) return;
-  input.disabled = true;
-  error.textContent = "";
-  const signal = controller.signal;
-  try {
-    rendered = await renderXlsx(file, container, { signal });
-  } catch (reason) {
-    if (!signal.aborted)
-      error.textContent = reason instanceof Error ? reason.message : String(reason);
-  } finally {
-    input.disabled = false;
-  }
-});
-
-const teardown = () => {
-  controller.abort();
-  rendered?.destroy();
-  controller = new AbortController();
-};
+// inside the change listener, with `rendered: RenderedWorkbook | undefined`
+rendered = await renderXlsx(file, container, { signal });
 ```
 
-Worksheet tabs switch sheets. With a tab focused, ArrowLeft/ArrowRight wrap between visible sheets; Home/End select the first/last. This also works in React. To select a sheet programmatically, use `rendered.update({ sheetIndex })`. The index is zero-based into `workbook.sheets`, including hidden worksheets in the count; explicit hidden or out-of-range targets throw `RangeError`.
+Worksheet tabs switch sheets. With a tab focused, ArrowLeft/ArrowRight wrap between visible sheets; Home/End select the first/last. To select a sheet programmatically, use `rendered.update({ sheetIndex })`. `sheetIndex` is a zero-based index into the parsed `workbook.sheets` array, so hidden worksheets count even though viewers never render them as targets: with visible `Summary`, hidden `Hidden`, then visible `Data`, the `Data` sheet is `sheetIndex` 2, not visible-position 1. Explicit hidden, fractional or out-of-range indexes throw `RangeError`. When no explicit index is given, the viewer selects the workbook's active sheet if it is visible, otherwise the first visible sheet; if none are visible it shows an empty notice.
 
 ## PPTX (vanilla)
 
@@ -286,13 +252,15 @@ export const OfficeViewer = () => {
 };
 ```
 
+The example keeps the previous document visible on error and ignores results from older requests. For workbook selection, pass controlled `sheetIndex` or uncontrolled `defaultSheetIndex`, never both. Controlled tab/keyboard interaction calls `onSheetChange` without changing the visible sheet until the parent updates `sheetIndex`; uncontrolled interaction changes the viewer immediately. `defaultSheetIndex` is evaluated when each workbook object is first shown, and changing it does not move the current workbook's selection.
+
 ## What is rendered
 
 DOCX page dimensions and margins come from section properties; text, tables, images, comments, basic lists, headers/footers, hyperlinks and tracked changes are rendered from OOXML parts. XLSX rendering includes worksheets, sparse cells, styles, merges, frozen panes and safe external hyperlinks. PPTX rendering includes slide masters, layouts and placeholder inheritance, theme colors and fonts (with color map overrides), backgrounds, common preset and custom geometries, solid/gradient/image fills, lines with dashes and arrowheads, rotation and flips, text with bullets, automatic numbering, autofit and hyperlinks, cropped pictures, groups and tables with table styles.
 
 ## Supported files / errors
 
-Only `.docx`, `.xlsx` and `.pptx` are supported. Legacy `.doc`/`.xls`/`.ppt` and password-protected Office containers throw a clear error asking you to save in an OOXML format without a password. Catch parsing/rendering errors and show their messages to the user, as above; the file picker's `accept` filter is not validation. The React example keeps the previous document visible on error and ignores results from older requests.
+Only `.docx`, `.xlsx` and `.pptx` are supported. Legacy `.doc`/`.xls`/`.ppt` and password-protected Office containers throw a clear error asking you to save in an OOXML format without a password. Catch parsing/rendering errors and show their messages to the user, as above; the file picker's `accept` filter is not validation.
 
 ## Limitations
 
